@@ -288,6 +288,14 @@ notes = """
 The reviewed published crate archive matches the locked Cargo checksum. Reviewed all production unsafe operation families with surrounding safe entry contracts across task queues, polling, locks, IO, compatibility and local macro seams. Checked stable Arc task storage, transferred queue refs, exclusive future polling, panic/drop guards, Shared state publication/poisoning, mapped mutex RAII, BiLock pair identity and Unpin requirements, pinned combinator projections, reader initialization/count validation, UTF-8 validity across cancellation/drop and bounded BufWriter copies. Compatibility wakers preserve temporary/owned storage lifetimes. No build script or own filesystem/network/process/environment capability; IO delegates caller-supplied objects. Transitive macro/atomic/runtime implementations retain separate audit obligations. Source-only review; no claim of exhaustive scheduling-logic verification.
 """
 
+[[audits.hashbrown]]
+who = "GLM (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.17.1 -> 0.17.2"
+notes = """
+Compared the published source delta and verified the archive checksum against Cargo.lock. Reviewed the two functional fixes: into_allocation now wraps the table in ManuallyDrop and reads the allocator before the empty-singleton check so an allocator is dropped rather than leaked when the table never allocated (regression test added), and ProbeSeq::move_next uses wrapping arithmetic before masking with bucket_mask, keeping identical modular semantics while removing a debug overflow panic; bucket_mask_to_capacity gains a debug assertion that the mask is not usize::MAX before incrementing. Reviewed the strict-provenance migration replacing the transmute-based invalid_mut shim with ptr::without_provenance_mut and .addr() (no semantic change), the cfg_if to cfg_select shim swap with equivalent emission logic, the std::hash::RandomState path change (the same type re-exported), the allocator-generic FusedIterator and covariance impls plus the additive OccupiedEntry::into_ref, and the clippy/style rewrites. No new unsafe, no build script, no dependency changes, and the new josh-sync.toml/rust-version files are inert sync metadata. Published-source delta review; upstream test suites and miri runs were not executed locally; not an exhaustive semantic audit of unchanged probing paths.
+"""
+
 [[audits.iana-time-zone-haiku]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-deploy"
