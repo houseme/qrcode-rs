@@ -21,19 +21,15 @@ jobs:
         with:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@v2.90.11
         with:
           tool: cargo-cyclonedx
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@v2.90.11
         with:
           tool: cargo-auditable
-      # cosign v3 changed `sign-blob` keyless output to bundle-only format, which
-      # would drop the .sig/.pem artifacts verified via `cosign verify-blob
-      # --signature/--certificate` in README. Pin 2.x until the verification flow
-      # migrates to bundles.
-      - uses: sigstore/cosign-installer@v4.1.2
+      - uses: sigstore/cosign-installer@v4.1.4
         with:
-          cosign-release: "v2.6.5"
+          cosign-release: "v3.1.6"
 
       - name: Wait for crates.io index
         shell: bash
@@ -115,10 +111,13 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           for artifact in dist/*.crate dist/*.tar.gz; do
-            cosign sign-blob --yes \
+            # Keep detached signatures and Rekor v1 lookup for the README verifier.
+            cosign sign-blob --yes --new-bundle-format=false --use-signing-config=false \
               --output-signature "${artifact}.sig" \
               --output-certificate "${artifact}.pem" \
               "$artifact"
+            test -s "${artifact}.sig"
+            test -s "${artifact}.pem"
           done
 
       - name: Attest packaged crates
@@ -127,7 +126,7 @@ jobs:
           subject-path: "dist/*.crate"
 
       - name: Publish release assets
-        uses: softprops/action-gh-release@v3.0.3
+        uses: softprops/action-gh-release@v3.0.4
         with:
           generate_release_notes: true
           files: |
