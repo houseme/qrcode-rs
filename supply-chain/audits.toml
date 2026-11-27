@@ -20,6 +20,14 @@ notes = """
 The reviewed published crate archive matches the locked Cargo checksum. Reviewed the complete published Rust implementation and package metadata. Checked fixed RTLD_NOLOAD libc lookup, fixed symbol names, retained handle ownership, immutable thread-safe function pointers, synchronous callback storage, invalid UTF-8 returning None without unwinding through C, CString validation, null property handling and the PROP_VALUE_MAX-sized legacy buffer before set_len. No build script, setter, network or subprocess capability. Assumes the native Android API honors its synchronous callback and buffer contracts; no Android runtime test performed.
 """
 
+[[audits.anyhow]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.0.104 -> 1.0.105"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. The boxed-error vtable recovers the matching ErrorImpl<BoxedError> allocation and moves its inner box out once, preserving the concrete error for downcasts. Own constructs its non-null pointer through Box::leak and retains the same Box::from_raw recovery path. The ensure macro qualifies Err for callers without a prelude. Build script and runtime dependencies are unchanged. The upstream test suite was not run.
+"""
+
 [[audits.arbitrary]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -136,6 +144,14 @@ notes = """
 Compared the published source delta spanning 1.11.2 and 1.11.3 and verified the archive checksum against Cargo.lock. The sole functional change adds the constant flag -fno-ipa-icf-variables next to -fsanitize=address for GNU-like compilers so GCC variable merging cannot trip rustc's ASan ODR runtime, with no new argument or environment input surfaces; the regenerated LLVM target table now maps the uefi targets to themselves. Remaining changes are documentation, including new notes that the MSVC archiver receives lib.exe-style arguments and that Command Debug output on Unix prints the whole environment, which downstream loggers should avoid. No new process, filesystem, or network capability and no dependency changes. Published-source delta review; compiler invocations were not exercised locally against real toolchains; not an exhaustive semantic audit.
 """
 
+[[audits.cc]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.11.3 -> 1.12.0"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. CPPFLAGS goes through the existing flag parser and is passed as compiler arguments before CFLAGS or CXXFLAGS. Reviewed the Windows archive path handling and literal ARM64EC machine flag, as well as the target-table additions. The find-msvc-tools update has a separate audit. Windows toolchain execution was not verified locally.
+"""
+
 [[audits.cfg_aliases]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-run"
@@ -166,6 +182,22 @@ criteria = "safe-to-deploy"
 delta = "4.6.7 -> 4.6.9"
 notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. The 4.6.8/4.6.9 republish touches only documentation and packaging: master-to-main URL renames, simplified intra-doc links, and version metadata; the runtime dependency clap_builder stays pinned at =4.6.7 and no shipped source file gained logic changes. Dev-dependency version bumps (automod, jiff, rustversion, semver, shlex, snapbox, trybuild, trycmd) affect the upstream test environment only. The crate retains forbid(unsafe_code) and has no build script. Published-source delta review; upstream test suites were not run locally; not an exhaustive semantic audit.
+"""
+
+[[audits.clap]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "4.6.9 -> 4.6.10"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. The facade source changes a documentation URL. The manifest updates the exact clap_builder pin and retains the existing clap_derive pin. Feature forwarding is unchanged. The builder delta has a separate audit.
+"""
+
+[[audits.clap_builder]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "4.6.7 -> 4.6.10"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. Reviewed the iterator rewrite for subcommand traversal and the reverse override lookup, which still removes matched arguments whose override lists name the current argument. The help parser still returns its early result. No unsafe operations or build script were added. The optional unicase and unicode-width bumps are outside the enabled workspace graph. Workspace CLI tests ran locally.
 """
 
 [[audits.clap_derive]]
@@ -216,6 +248,14 @@ notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. The delta is dominated by the new aarch64 PMULL folding kernel. Checked bounds on the SIMD paths: the 16-byte loader indexes the slice before taking its pointer so any length miscount panics rather than reading out of bounds, the 4/8/16-stream dispatch keeps 16*N within the input length, crc_tail uses checked slicing/try_into, and every target_feature-gated intrinsic path is reached only after runtime aes/crc detection (std detection or compile-time target_feature in no_std). The fold constants are const-generated and unit-tested against the existing x86 pclmulqdq constants, and the expanded boundary test matrix compares both kernels against the baseline across sizes 0-8199 at six alignments. No dependency or build-script changes and no new filesystem/network/process capability. Published-source delta review; the test suite and quickcheck were not run locally and non-aarch64 targets were not exercised.
 """
 
+[[audits.crc32fast]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.5.5 -> 1.5.6"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. Reviewed the additional NEON compile-time condition on the AArch64 PMULL path and the existing feature detection around x86 kernels. The relaxed atomic cache holds only the deterministic kernel choice. The x86 overlapping tail load reads the final 16 bytes of the original slice after the short-input guard. Reviewed the reflected Barrett reduction change and the baseline comparison tests. No dependency or build script changed. The x86 and AArch64 soft-float target tests were not run locally.
+"""
+
 [[audits.either]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -254,6 +294,14 @@ criteria = "safe-to-deploy"
 delta = "0.1.14 -> 0.1.15"
 notes = """
 Compared the published source delta and verified the 0.1.15 archive checksum against Cargo.lock. The only change is a regeneration of the generated Win32 bindings: new extern "system" declarations for kernel32's OpenSemaphoreA and WaitForMultipleObjects plus five wait/semaphore constants, re-exported for cc-rs's jobserver polling, alongside the version bump. No logic, dependency, build-script, filesystem, network or process-spawn capability was added; the declarations are only callable through unsafe at cc's reviewed call sites. Published-source delta review of a small generated-binding crate; not exercised on a Windows host and not an exhaustive semantic audit.
+"""
+
+[[audits.find-msvc-tools]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.1.15 -> 0.1.16"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. The BSTR conversion returns an empty OsString before slicing a null or zero-length buffer. The COM setup enumerator stops after errors, end of enumeration, or a null object. Reviewed the caller's termination behavior and mock COM tests. The dependency graph and build capabilities are unchanged. Windows execution was not verified locally.
 """
 
 [[audits.flate2]]
@@ -496,6 +544,14 @@ notes = """
 Compared the published source delta and verified the archive checksum. Reviewed preservation of negative zero by avoiding signed-integer parsing for -0, finite-range filtering in f32 conversion, and the preserve_order hasher selection. qrcode uses serde_json with alloc and does not enable preserve_order; the default ordered map path remains BTreeMap. An isolated build using the same alloc-only profile confirmed -0 remains a floating negative zero. JSON input size remains the caller's responsibility. No new build-time process or FFI capability.
 """
 
+[[audits.simd_helpers]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.1.0 -> 0.1.1"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. The proc macro now reads token trees directly and drops its quote dependency. It emits cold cfg attributes for fixed target keys, with values re-encoded as Rust string literals, then appends the original item. The new feature-based macro uses the same path. The package now ships its MIT license. There is no build script or file, network, or process access in the macro. The workspace build compiled downstream use of the macro.
+"""
+
 [[audits.slab]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-deploy"
@@ -620,6 +676,14 @@ notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock: only Cargo.toml and Cargo.toml.orig changed — a version bump and raising the toml_parser requirement from 1.1.5 to 1.1.6 to pull in the parser's recursion-balance fix. No source, unsafe, capability, or other dependency changes. The substantive parser behavior lives in the separately audited toml_parser 1.1.5 -> 1.1.6 delta. Published-source delta review; no build or test run was needed for a manifest-only change.
 """
 
+[[audits.toml_edit]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "0.25.20+spec-1.1.0 -> 0.25.21+spec-1.1.0"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. The version bump raises the optional toml_parser minimum to 1.1.7. The published runtime source is unchanged. The parser delta has a separate audit.
+"""
+
 [[audits.toml_parser]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-run"
@@ -634,6 +698,14 @@ criteria = "safe-to-run"
 delta = "1.1.5+spec-1.1.0 -> 1.1.6+spec-1.1.0"
 notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. ignore_to_value_close now returns the closing token's span instead of emitting array_close/inline_table_close itself, letting on_array_open/on_inline_table_open emit the close only for a declined-but-matched value and report an error span on malformed paths; this restores EventReceiver open/close balance so the RecursionGuard depth counter no longer leaks after a recursion-limited nested array or inline table, which previously caused later valid nesting to be spuriously rejected. Ten new tests assert the final guard depth across matched-close, EOF, unexpected-token, key and comma states. All changes are safe code with no unsafe blocks and no dependency changes. Published-source delta review; the new tests were not run locally and the depth accounting was verified by reading the receiver contract rather than fuzzing.
+"""
+
+[[audits.toml_parser]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "1.1.6+spec-1.1.0 -> 1.1.7+spec-1.1.0"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. The recursion guard now counts dotted-key segments, reports over-limit positions and resets the segment counter at key boundaries. The receiver still gets balanced array and inline-table callbacks. The changed source uses safe operations and does not alter lexing or span slicing. There are no dependency or build-script changes. The upstream parser suite was not run.
 """
 
 [[audits.unicode-ident]]
@@ -732,6 +804,14 @@ notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock (31 files; the diff is dominated by bench assembly snapshots and rustc-1.100 UI-test churn). Reviewed the new unchecked size fast paths: size_for_elems_unchecked, KnownLayout/PointerMetadata::size_for_metadata_unchecked (with unreachable_unchecked in mismatched-layout arms) and PtrInner::size_of_val_raw; their documented preconditions match every call site in the delta, and the trailing-slice arithmetic carries a Kani proof-for-contract. Reviewed the generalized BoxAllocator layer, the Allocator blanket impl (new 1.100-gated new_box_zeroed_in) and the Wrapping reinterpretation, which relies on std's repr(transparent) layout guarantee, plus the try_cast_into-based rewrite of from_prefix/suffix_with_elems whose one unchecked_sub is covered by the cast postcondition. No build-script behavior, filesystem, network or process capability was added; the only dependency change is the zerocopy-derive =0.8.64 pin. Published-source delta review; upstream test suites, Miri and Kani proofs were not run locally, and preconditions of callers outside this delta were not exhaustively re-derived.
 """
 
+[[audits.zerocopy]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.8.64 -> 0.8.66"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. Runtime source edits are code-generation documentation attributes. Checked the docs macro changes and the build script's additional check-cfg declaration. The manifest excludes the proof directory from packaging and advances the exact derive pin. The derive delta has a separate audit. Upstream tests, Miri and proof runs were not performed.
+"""
+
 [[audits.zerocopy-derive]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -746,4 +826,12 @@ criteria = "safe-to-deploy"
 delta = "0.8.63 -> 0.8.64"
 notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock: the proc-macro source is byte-identical between 0.8.63 and 0.8.64; the release only bumps the version in Cargo.toml and refreshes tests/ui expected diagnostics for rustc 1.100 (removed E0588 packed/align error, removed the imperfect-derives help note, span shifts). Generated impls, including the packed-struct paths, are therefore unchanged. No build script, filesystem, network or process capability; no dependency changes. Published-source delta review; the UI test suite was not executed locally since its outcome depends on the pinned rustc version.
+"""
+
+[[audits.zerocopy-derive]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.8.64 -> 0.8.66"
+notes = """
+Verified both published archive checksums against the corresponding lockfiles. Reviewed the generated projection changes, including fresh names for aliasing and alignment parameters and field markers scoped to their own const blocks. Packed fields still lose the alignment guarantee and union projections still omit Safe input. The deterministic token hash only namespaces generated identifiers when macro punctuation is present. Snapshot and compile-fail changes cover naming and visibility. The upstream UI suite was not executed locally.
 """
