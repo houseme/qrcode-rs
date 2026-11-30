@@ -36,6 +36,14 @@ notes = """
 Compared the published source delta and verified the 1.5.0 archive checksum against Cargo.lock. Reviewed the changed fixed-array builder: the stack MaybeUninit allocation remains live under its guard, each pointer is within 0..N, and the initialized count advances only after ptr::write; error/panic drops only the initialized prefix. The UTF-8 path consumes only valid_up_to bytes, CString removes all NUL bytes before unchecked construction, and nonzero integer generation now substitutes MAX for zero (a distribution change, not a memory-safety path). No build script or filesystem/network/process/FFI capability. Package unit tests were unavailable because the offline cache lacks exhaustigen; this is a source-delta review, not a full behavior proof.
 """
 
+[[audits.arrayvec]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.7.8 -> 0.7.9"
+notes = """
+Verified the old and new published archive checksums against their lockfiles. The owning iterator now borrows only its initialized range, and the retain guard copies the unprocessed tail from a single mutable buffer pointer. Extension uses capacity-bounded indices and a guard that records each completed write, including zero-sized elements. The small-array clone path copies spare slots as MaybeUninit without increasing the initialized length. The published delta adds no runtime dependency or build script. The no_std build, upstream library and integration tests, and workspace tests passed locally. Miri was not run.
+"""
+
 [[audits.bit-set]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-run"
@@ -834,4 +842,12 @@ criteria = "safe-to-deploy"
 delta = "0.8.64 -> 0.8.66"
 notes = """
 Verified both published archive checksums against the corresponding lockfiles. Reviewed the generated projection changes, including fresh names for aliasing and alignment parameters and field markers scoped to their own const blocks. Packed fields still lose the alignment guarantee and union projections still omit Safe input. The deterministic token hash only namespaces generated identifiers when macro punctuation is present. Snapshot and compile-fail changes cover naming and visibility. The upstream UI suite was not executed locally.
+"""
+
+[[audits.zune-core]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.5.3 -> 0.5.4"
+notes = """
+Verified the old and new published archive checksums against their lockfiles. JPEG scale is an optional enum of fixed ratios with full-size output as the default. The thread-count setter keeps positive caller values and clamps zero to one. SIMD option checks now require both the global unsafe opt-in and the matching feature flag before existing CPU detection. The delta adds no unsafe operations, runtime dependencies, or build script. The upstream library tests ran locally. Architecture-specific branches outside the local host were source-reviewed.
 """
