@@ -21,10 +21,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.90.12
         with:
           tool: cargo-cyclonedx
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.90.12
         with:
           tool: cargo-auditable
       - uses: sigstore/cosign-installer@v4.1.4
@@ -126,7 +126,7 @@ jobs:
           subject-path: "dist/*.crate"
 
       - name: Publish release assets
-        uses: softprops/action-gh-release@v3.0.4
+        uses: softprops/action-gh-release@v3.0.5
         with:
           generate_release_notes: true
           files: |

@@ -281,11 +281,11 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
 name = "qrcode-core"
-version = "2.2.0"
+version = "2.2.1"
 
 [[package]]
 name = "qrcode-decode"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "image",
  "num",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-eps"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -304,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-html"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-image"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "image",
  "qrcode-core",
@@ -321,11 +321,11 @@ dependencies = [
 
 [[package]]
 name = "qrcode-parse"
-version = "2.2.0"
+version = "2.2.1"
 
 [[package]]
 name = "qrcode-pdf"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-pic"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-render"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "image",
  "qrcode-core",
@@ -349,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-rs"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "image",
  "qrcode-core",
@@ -375,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-svg"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
