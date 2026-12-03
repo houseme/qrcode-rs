@@ -476,7 +476,7 @@ impl QrCode {
     ///
     /// This keeps existing encoded symbols reusable when callers need multiple
     /// render styles or want to decide packaging separately with the
-    /// [`batch`](batch) module.
+    /// [`batch`] module.
     ///
     /// ```
     /// use qrcode_rs::{EcLevel, QrCode};

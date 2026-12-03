@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-03
+
+### Fixed
+
+- Honor `--invert` in all four Unicode CLI modes so light-on-dark terminals
+  can display dark modules with a light quiet zone. [#42](https://github.com/houseme/qrcode-rs/issues/42)
+- Correct `dense3x2` sextant glyphs and emit standard half and full blocks
+  for the corresponding masks.
+
+### Maintenance
+
+- Replace the yanked `pin-project-lite` release with `0.2.19` and refresh
+  `anstyle` to `1.0.15` and `image-webp` to `0.2.5` with versioned source audits.
+- Defer the optional `zlib-rs` lockfile update until the upstream fixes ship.
+
 ## [2.2.1] - 2026-12-02
 
 ### Maintenance
