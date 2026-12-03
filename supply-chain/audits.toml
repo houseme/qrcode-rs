@@ -440,6 +440,14 @@ notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. The one functional change tightens the macro's Drop-conflict guard to impl<T: ?Sized + Drop> MustNotImplDrop for T {}, so pin_project! types with always-unsized fields that implement Drop now hit the intended E0119 compile error; the unsafe pin-projection blocks themselves are unchanged, and the bulk of the diff is expanded-output snapshots, a new unsized-Drop UI test, and stderr expectation updates. No dependency changes and no new capabilities. Published-source delta review; the upstream expand/ui test suites were not run locally; not an exhaustive semantic audit.
 """
 
+[[audits.pin-project-lite]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.2.18 -> 0.2.19"
+notes = """
+Compared the published archives and verified their SHA-256 checksums against the Cargo lockfiles. The update rejects combining project_replace with PinnedDrop and tightens type, cfg, and !Unpin checks. The new GeneratedDrop witness is used by compile-time checks for cfg-gated destructors. The generated runtime destructor still pins its receiver inside Drop and invokes the scoped drop body once. Pin projection and project_replace bodies are unchanged. The manifest changes only development dependencies, with no new runtime dependencies or build script. Reviewed the Tokio 1.54.1 macro call sites and checked the repository's existing async-render path. Upstream UI tests were not run.
+"""
+
 [[audits.proc-macro-crate]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-run"
