@@ -40,7 +40,7 @@ fn layout(
 /// vertical pixels into a single `u8` cell. The `into_image` method processes
 /// `ROW_GROUP` rows at a time with zero intermediate allocations.
 macro_rules! impl_bit_canvas {
-    ($canvas:ident, $pixel:ident, $row_group:expr, $col_step:expr, $glyph_bytes:expr, $encode:expr) => {
+    ($canvas:ident, $pixel:ident, $row_group:expr, $col_step:expr, $glyph_bytes:expr, $push:ident, $encode:ident) => {
         #[doc(hidden)]
         pub struct $canvas {
             canvas: Vec<u8>,
@@ -115,7 +115,7 @@ macro_rules! impl_bit_canvas {
                         group[i] = &data[row_start..row_start + w];
                     }
                     for col in (0..w).step_by(col_step) {
-                        out.push_str($encode(&group, col));
+                        out.$push($encode(&group, col));
                     }
                     if group_start + actual < row_count {
                         out.push('\n');
@@ -168,7 +168,7 @@ fn encode_1x2(rows: &[&[u8]], col: usize) -> &'static str {
     CODEPAGE[usize::from(top * 2 + bot)]
 }
 
-impl_bit_canvas!(Canvas1x2, Dense1x2, 2, 1, 3, encode_1x2 as fn(&[&[u8]], usize) -> &'static str);
+impl_bit_canvas!(Canvas1x2, Dense1x2, 2, 1, 3, push_str, encode_1x2);
 
 //}}}
 //{{{ Dense2x2 — quadrant blocks (U+2596–U+259F), 2×2 per character
@@ -232,7 +232,7 @@ fn encode_2x2(rows: &[&[u8]], col: usize) -> &'static str {
     QUADRANT[(tl | (tr << 1) | (bl << 2) | (br << 3)) as usize]
 }
 
-impl_bit_canvas!(Canvas2x2, Dense2x2, 2, 2, 3, encode_2x2 as fn(&[&[u8]], usize) -> &'static str);
+impl_bit_canvas!(Canvas2x2, Dense2x2, 2, 2, 3, push_str, encode_2x2);
 
 //}}}
 //{{{ Braille (U+2800–U+28FF), 2×4 dots per character
@@ -311,12 +311,13 @@ fn encode_braille(rows: &[&[u8]], col: usize) -> &'static str {
     unsafe { core::str::from_utf8_unchecked(&BRAILLE_UTF8[bits as usize]) }
 }
 
-impl_bit_canvas!(CanvasBraille, Braille, 4, 2, 3, encode_braille as fn(&[&[u8]], usize) -> &'static str);
+impl_bit_canvas!(CanvasBraille, Braille, 4, 2, 3, push_str, encode_braille);
 
 //}}}
-//{{{ Dense3x2 — sextant characters (U+1FB00–U+1FB3F), 3×2 per character
+//{{{ Dense3x2 — sextant and block characters, 3×2 per character
 
-/// UTF-8 rendering using Unicode sextant characters (U+1FB00–U+1FB3F).
+/// UTF-8 rendering using Unicode sextant characters (U+1FB00–U+1FB3B)
+/// and the existing half- and full-block characters.
 ///
 /// Each character encodes a 3×2 grid of 6 cells, yielding 6 pixels per
 /// character — between Dense2x2 (4 px) and Braille (8 px) in density.
@@ -324,9 +325,9 @@ impl_bit_canvas!(CanvasBraille, Braille, 4, 2, 3, encode_braille as fn(&[&[u8]],
 /// Bit layout (per Unicode sextant specification):
 ///
 /// ```text
-/// bit0 bit3     row0[col] row0[col+1]
-/// bit1 bit4  =  row1[col] row1[col+1]
-/// bit2 bit5     row2[col] row2[col+1]
+/// bit0 bit1     row0[col] row0[col+1]
+/// bit2 bit3  =  row1[col] row1[col+1]
+/// bit4 bit5     row2[col] row2[col+1]
 /// ```
 ///
 /// # Example
@@ -339,8 +340,6 @@ impl_bit_canvas!(CanvasBraille, Braille, 4, 2, 3, encode_braille as fn(&[&[u8]],
 /// let text = Renderer::<Dense3x2>::new(&modules, 6, 0).module_dimensions(1, 1).build();
 /// println!("{}", text);
 /// ```
-/// Unicode renderer packing a 3×2 block of pixels per character using
-/// sextant elements (U+1FB00–U+1FB3F).
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum Dense3x2 {
     /// A dark module.
@@ -369,42 +368,34 @@ impl Dense3x2 {
     }
 }
 
-/// Precomputed UTF-8 encodings for all 64 sextant code points (U+1FB00–U+1FB3F).
-/// Each entry is 4 bytes (these are supplementary plane characters).
-const SEXTANT_UTF8: [[u8; 4]; 64] = {
-    let mut table = [[0u8; 4]; 64];
-    let mut i = 0usize;
-    while i < 64 {
-        let cp = 0x1FB00u32 + i as u32;
-        table[i][0] = 0xF0u8 | ((cp >> 18) & 0x07) as u8;
-        table[i][1] = 0x80u8 | ((cp >> 12) & 0x3F) as u8;
-        table[i][2] = 0x80u8 | ((cp >> 6) & 0x3F) as u8;
-        table[i][3] = 0x80u8 | (cp & 0x3F) as u8;
-        i += 1;
-    }
-    table
-};
+// Indexed by the occupancy mask in Unicode sextant numbering order.
+// Empty, left half, right half, and full masks reuse existing block glyphs.
+#[rustfmt::skip]
+const SEXTANT: [char; 64] = [
+    ' ', '\u{1FB00}', '\u{1FB01}', '\u{1FB02}', '\u{1FB03}', '\u{1FB04}', '\u{1FB05}', '\u{1FB06}',
+    '\u{1FB07}', '\u{1FB08}', '\u{1FB09}', '\u{1FB0A}', '\u{1FB0B}', '\u{1FB0C}', '\u{1FB0D}', '\u{1FB0E}',
+    '\u{1FB0F}', '\u{1FB10}', '\u{1FB11}', '\u{1FB12}', '\u{1FB13}', '\u{258C}', '\u{1FB14}', '\u{1FB15}',
+    '\u{1FB16}', '\u{1FB17}', '\u{1FB18}', '\u{1FB19}', '\u{1FB1A}', '\u{1FB1B}', '\u{1FB1C}', '\u{1FB1D}',
+    '\u{1FB1E}', '\u{1FB1F}', '\u{1FB20}', '\u{1FB21}', '\u{1FB22}', '\u{1FB23}', '\u{1FB24}', '\u{1FB25}',
+    '\u{1FB26}', '\u{1FB27}', '\u{2590}', '\u{1FB28}', '\u{1FB29}', '\u{1FB2A}', '\u{1FB2B}', '\u{1FB2C}',
+    '\u{1FB2D}', '\u{1FB2E}', '\u{1FB2F}', '\u{1FB30}', '\u{1FB31}', '\u{1FB32}', '\u{1FB33}', '\u{1FB34}',
+    '\u{1FB35}', '\u{1FB36}', '\u{1FB37}', '\u{1FB38}', '\u{1FB39}', '\u{1FB3A}', '\u{1FB3B}', '\u{2588}',
+];
 
-/// Encodes a 3×2 block of pixels into a sextant character.
-/// Pattern 0 (all light) maps to ASCII space for visual consistency.
-fn encode_3x2(rows: &[&[u8]], col: usize) -> &'static str {
-    let d0 = rows[0].get(col).copied().unwrap_or(0) & 1;
-    let d1 = rows[1].get(col).copied().unwrap_or(0) & 1;
-    let d2 = rows[2].get(col).copied().unwrap_or(0) & 1;
-    let d3 = rows[0].get(col + 1).copied().unwrap_or(0) & 1;
-    let d4 = rows[1].get(col + 1).copied().unwrap_or(0) & 1;
-    let d5 = rows[2].get(col + 1).copied().unwrap_or(0) & 1;
-
-    let bits = d0 | (d1 << 1) | (d2 << 2) | (d3 << 3) | (d4 << 4) | (d5 << 5);
-    if bits == 0 {
-        " "
-    } else {
-        // SAFETY: SEXTANT_UTF8[bits] is valid UTF-8 for U+1FB00+bits (bits > 0).
-        unsafe { core::str::from_utf8_unchecked(&SEXTANT_UTF8[bits as usize]) }
+fn encode_3x2(rows: &[&[u8]], col: usize) -> char {
+    fn pair(row: &[u8], col: usize) -> u8 {
+        match row.get(col..) {
+            Some([left, right, ..]) => left | (right << 1),
+            Some([left]) => *left,
+            _ => 0,
+        }
     }
+
+    let bits = pair(rows[0], col) | (pair(rows[1], col) << 2) | (pair(rows[2], col) << 4);
+    SEXTANT[usize::from(bits & 0b11_1111)]
 }
 
-impl_bit_canvas!(Canvas3x2, Dense3x2, 3, 2, 4, encode_3x2 as fn(&[&[u8]], usize) -> &'static str);
+impl_bit_canvas!(Canvas3x2, Dense3x2, 3, 2, 4, push, encode_3x2);
 
 //}}}
 
@@ -488,8 +479,7 @@ mod budget_tests {
         assert_eq!(canvas.into_image(), "   \n▀  ");
         let modules = [Color::Dark; 9];
         let output = Renderer::<Dense3x2>::new(&modules, 3, 0).build();
-        assert_eq!(output.len(), 8);
-        assert!(!output.ends_with('\n'));
+        assert_eq!(output, "\u{2588}\u{258C}");
     }
 
     #[test]
@@ -636,10 +626,10 @@ fn test_braille_density() {
 #[test]
 fn test_dense3x2_all_dark() {
     use crate::Renderer;
-    // 6×6 all dark = 2 row groups × 3 cols = 6 full sextant chars (pattern 63 = U+1FB3F)
+    // 6×6 all dark = 2 row groups × 3 columns of full blocks.
     let colors = vec![Color::Dark; 36];
     let image: String = Renderer::<Dense3x2>::new(&colors, 6, 0).module_dimensions(1, 1).build();
-    assert_eq!(&image, "\u{1FB3F}\u{1FB3F}\u{1FB3F}\n\u{1FB3F}\u{1FB3F}\u{1FB3F}");
+    assert_eq!(image, "███\n███");
 }
 
 #[test]
@@ -651,14 +641,29 @@ fn test_dense3x2_all_light() {
 }
 
 #[test]
-fn test_dense3x2_top_left_cell() {
-    use crate::Renderer;
-    // 6×6 grid with only (0,0) dark → bit0 set → pattern 1 = U+1FB01
-    let mut colors = vec![Color::Light; 36];
-    colors[0] = Color::Dark;
-    let image: String = Renderer::<Dense3x2>::new(&colors, 6, 0).module_dimensions(1, 1).build();
-    // First char: U+1FB01, rest are spaces
-    assert!(image.starts_with('\u{1FB01}'));
+fn test_dense3x2_maps_sextants_and_their_inverses() {
+    // Unicode numbers the sextants left to right, then top to bottom.
+    for (sextants, glyph, inverse) in [
+        (0b000001, "\u{1FB00}", "\u{1FB3B}"),
+        (0b000010, "\u{1FB01}", "\u{1FB3A}"),
+        (0b000100, "\u{1FB03}", "\u{1FB38}"),
+        (0b001000, "\u{1FB07}", "\u{1FB34}"),
+        (0b010000, "\u{1FB0F}", "\u{1FB2C}"),
+        (0b100000, "\u{1FB1E}", "\u{1FB1D}"),
+        (0b010101, "\u{258C}", "\u{2590}"),
+        (0b000000, " ", "\u{2588}"),
+    ] {
+        let mut normal = Canvas3x2::new(2, 3, Dense3x2::Dark, Dense3x2::Light);
+        let mut inverted = Canvas3x2::new(2, 3, Dense3x2::Light, Dense3x2::Dark);
+        for cell in 0..6 {
+            if sextants & (1 << cell) != 0 {
+                normal.draw_dark_pixel(cell % 2, cell / 2);
+                inverted.draw_dark_pixel(cell % 2, cell / 2);
+            }
+        }
+        assert_eq!(normal.into_image(), glyph);
+        assert_eq!(inverted.into_image(), inverse);
+    }
 }
 
 #[test]

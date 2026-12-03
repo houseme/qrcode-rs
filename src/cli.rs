@@ -15,9 +15,9 @@ mod image_commands;
 use atomic_output::AtomicOutputFile;
 
 use crate::batch::{BatchEntry, BatchGridOptions, BatchOutput, BatchPackError};
-use crate::{EcLevel, QrCode, QrSymbol, Version};
+use crate::{Color, EcLevel, QrCode, QrSymbol, Version};
 use clap::{Parser, Subcommand, ValueEnum};
-use qrcode_render::{ansi, colors, unicode};
+use qrcode_render::{Pixel, ansi, colors, unicode};
 use rayon::prelude::*;
 use serde::Deserialize;
 
@@ -54,7 +54,7 @@ struct Cli {
     /// Light module color as a CSS hex string.
     #[arg(long, default_value = "#ffffff")]
     light: String,
-    /// Swap the dark and light colors.
+    /// Swap dark and light colors, or reverse glyph polarity for Unicode.
     #[arg(long)]
     invert: bool,
     /// Unicode renderer sub-mode.
@@ -805,7 +805,13 @@ fn render_one(text: &str, cli: &Cli, quiet_zone: bool) -> Result<Vec<u8>, Box<dy
         Format::String => {
             code.render::<char>().quiet_zone(quiet_zone).dark_color('#').light_color(' ').build().into_bytes()
         }
-        Format::Unicode => unicode_render(&code, cli.unicode_mode, quiet_zone).into_bytes(),
+        Format::Unicode => match cli.unicode_mode {
+            UnicodeMode::Dense1x2 => unicode_render::<unicode::Dense1x2>(&code, quiet_zone, cli.invert),
+            UnicodeMode::Dense2x2 => unicode_render::<unicode::Dense2x2>(&code, quiet_zone, cli.invert),
+            UnicodeMode::Dense3x2 => unicode_render::<unicode::Dense3x2>(&code, quiet_zone, cli.invert),
+            UnicodeMode::Braille => unicode_render::<unicode::Braille>(&code, quiet_zone, cli.invert),
+        }
+        .into_bytes(),
         Format::Ansi => code
             .render::<ansi::Color>()
             .quiet_zone(quiet_zone)
@@ -915,13 +921,13 @@ fn encode_png_grid(codes: BatchOutput<QrCode>, cli: &Cli, quiet_zone: bool) -> R
     })
 }
 
-fn unicode_render(code: &QrCode, mode: UnicodeMode, quiet_zone: bool) -> String {
-    match mode {
-        UnicodeMode::Dense1x2 => code.render::<unicode::Dense1x2>().quiet_zone(quiet_zone).build(),
-        UnicodeMode::Dense2x2 => code.render::<unicode::Dense2x2>().quiet_zone(quiet_zone).build(),
-        UnicodeMode::Dense3x2 => code.render::<unicode::Dense3x2>().quiet_zone(quiet_zone).build(),
-        UnicodeMode::Braille => code.render::<unicode::Braille>().quiet_zone(quiet_zone).build(),
+fn unicode_render<P: Pixel<Image = String>>(code: &QrCode, quiet_zone: bool, invert: bool) -> String {
+    let mut renderer = code.render::<P>();
+    renderer.quiet_zone(quiet_zone);
+    if invert {
+        renderer.dark_color(P::default_color(Color::Light)).light_color(P::default_color(Color::Dark));
     }
+    renderer.build()
 }
 
 fn parse_rgb(s: &str, which: &str) -> Result<(u8, u8, u8), Box<dyn Error>> {

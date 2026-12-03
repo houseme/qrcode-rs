@@ -350,6 +350,7 @@ qrencodes "https://example.com"
 qrencodes -f svg -o out.svg "https://example.com"
 qrencodes -f png -o out.png --size 12 --dark '#1a1a2e' --light '#f5f5dc' "Hello"
 printf 'piped input' | qrencodes -f unicode
+qrencodes -f unicode --invert "https://example.com"
 qrencodes --batch ./payloads.txt -f svg -o ./out
 qrencodes --batch ./payloads.csv --batch-format csv --batch-column 2 --parallel -f png -o ./out
 qrencodes --batch ./payloads.json --batch-format json --batch-key payload -f svg -o ./out

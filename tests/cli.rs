@@ -65,6 +65,48 @@ fn string_format_to_stdout() {
 }
 
 #[test]
+fn unicode_invert_swaps_palette_in_all_modes() {
+    use qrcode_rs::render::{Pixel, unicode};
+    use qrcode_rs::{Color, EcLevel, QrCode};
+
+    fn expected<P: Pixel<Image = String>>(code: &QrCode, quiet_zone: bool, invert: bool) -> String {
+        let mut renderer = code.render::<P>();
+        renderer.quiet_zone(quiet_zone);
+        if invert {
+            renderer.dark_color(P::default_color(Color::Light)).light_color(P::default_color(Color::Dark));
+        }
+        renderer.build()
+    }
+
+    let text = "issue 42";
+    let code = QrCode::with_error_correction_level(text, EcLevel::M).unwrap();
+    for quiet_zone in [true, false] {
+        for invert in [false, true] {
+            let cases = [
+                ("dense1x2", expected::<unicode::Dense1x2>(&code, quiet_zone, invert)),
+                ("dense2x2", expected::<unicode::Dense2x2>(&code, quiet_zone, invert)),
+                ("dense3x2", expected::<unicode::Dense3x2>(&code, quiet_zone, invert)),
+                ("braille", expected::<unicode::Braille>(&code, quiet_zone, invert)),
+            ];
+            for (mode, expected) in cases {
+                let mut command = bin();
+                command.args(["-f", "unicode", "--unicode-mode", mode, text]);
+                if !quiet_zone {
+                    command.arg("--no-quiet-zone");
+                }
+                if invert {
+                    command.arg("--invert");
+                }
+                let out = command.output().unwrap();
+                assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+                let actual = String::from_utf8(out.stdout).unwrap();
+                assert!(actual == expected, "wrong palette for {mode}, quiet_zone={quiet_zone}, invert={invert}");
+            }
+        }
+    }
+}
+
+#[test]
 fn svg_to_file() {
     let path = std::env::temp_dir().join(format!("qrencodes_cli_{}.svg", line!()));
     let out = bin().args(["-f", "svg", "-o"]).arg(&path).arg("hello").output().unwrap();
