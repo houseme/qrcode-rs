@@ -20,6 +20,14 @@ notes = """
 The reviewed published crate archive matches the locked Cargo checksum. Reviewed the complete published Rust implementation and package metadata. Checked fixed RTLD_NOLOAD libc lookup, fixed symbol names, retained handle ownership, immutable thread-safe function pointers, synchronous callback storage, invalid UTF-8 returning None without unwinding through C, CString validation, null property handling and the PROP_VALUE_MAX-sized legacy buffer before set_len. No build script, setter, network or subprocess capability. Assumes the native Android API honors its synchronous callback and buffer contracts; no Android runtime test performed.
 """
 
+[[audits.anstyle]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.0.14 -> 1.0.15"
+notes = """
+Verified both published archive checksums against the lockfiles. The complete runtime delta replaces Color and Effects type names with Self inside their own impls. Color conversion, effect bit values, and formatting are equivalent. Package metadata changes only release bookkeeping. No runtime dependency, build script, or ambient capability was added. The published package's eight library tests passed on macOS arm64.
+"""
+
 [[audits.anyhow]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -358,6 +366,14 @@ criteria = "safe-to-deploy"
 version = "0.1.2"
 notes = """
 The reviewed published crate archive matches the locked Cargo checksum. Reviewed the complete published Rust wrapper, C++ helper, build script and metadata. The initialized 32-byte buffer is passed with its actual capacity; native length/null/error checks precede memcpy; BString ownership remains live; C++ exceptions are caught before crossing the C ABI; Rust performs checked length slicing and UTF-8 conversion. The non-Haiku stub returns zero without writing. The build deliberately compiles only packaged src/implementation.cc using cc and fixed library names; compiler/Cargo configuration and native Haiku contracts are trusted build/runtime inputs. No Haiku execution performed.
+"""
+
+[[audits.image-webp]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.2.4 -> 0.2.5"
+notes = """
+Verified the published archive checksums and cross-checked the upstream commit range. Reviewed the codec split, new opt-in VP8 encoder and alpha chunk writer, decoder dimensions, animation disposal and reset handling, and Huffman and coefficient changes. The encoder retains its lossless default. The Rust source forbids unsafe code. Reads, seeks and writes use caller-provided objects. Published runtime dependencies are unchanged and there is no build script. In this workspace WebP is enabled by development features, while qrencodes selects PNG and JPEG codecs. The published library suite passed on macOS arm64 with 31 tests passed and one upstream-ignored test. This was a delta review with no exhaustive bitstream or resource-exhaustion testing.
 """
 
 [[audits.indexmap]]
