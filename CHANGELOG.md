@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-12-08
+
+### Security
+
+- Require `serde_json` 1.0.157 for JSON template and CLI builds. This release
+  includes the upstream fixes for [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html)
+  and [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
+
+### Maintenance
+
+- Refresh workspace and fuzz dependencies, record source audits for the
+  workspace upgrades, and update `taiki-e/install-action` to v2.90.16.
+- Keep the optional `zlib-rs` backend locked to 0.6.8 pending a release
+  with the upstream decompression fix.
+
 ## [2.2.2] - 2026-12-03
 
 ### Fixed
