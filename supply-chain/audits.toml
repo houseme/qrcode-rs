@@ -92,12 +92,28 @@ notes = """
 Verified the registry archive checksum. Reviewed the package manifest and build.rs (it only emits a cfg alias from declared features), and the two unsafe array-deserialization sites. The guard drops exactly the prefix whose initialization count is advanced only after writing; conversion to [T; N] occurs only after all N writes succeed and disables the guard before moving the array. Borsh serialization/deserialization can allocate in proportion to encoded lengths, so callers must bound hostile inputs. No own network, process, filesystem, or FFI capability. No Borsh-specific upstream tests were run locally.
 """
 
+[[audits.borsh]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "1.8.1 -> 1.9.0"
+notes = """
+Verified the published archive checksums. The selected code rejects collection elements that consume zero input bytes and preserves the initialization count in the moved array drop guard. Byte-vector growth stays capped by the declared length. The bounded decoder is feature-gated outside the locked build. The existing build script is unchanged.
+"""
+
 [[audits.borsh-derive]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-run"
 version = "1.8.1"
 notes = """
 Verified the registry archive checksum and reviewed the proc-macro manifest and entry surface. The crate has no unsafe implementation or build script; it parses derive input and emits Borsh implementations through proc_macro2/quote/syn. Generated code is constrained by the input type and the Borsh trait contracts. Its proc-macro-crate dependency separately reads the Cargo manifest and invokes Cargo metadata; that build-time process boundary is reviewed in the corresponding audit. No runtime filesystem/network/process operation is added by this derive crate. No standalone proc-macro test suite was run.
+"""
+
+[[audits.borsh-derive]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "1.8.1 -> 1.9.0"
+notes = """
+Verified the published archive checksums. Reviewed field-bound and initializer parsing, zero-byte markers, and the plain and bounded token-generation paths. The plain derive still dispatches to the selected field deserializer. The new bounded derive is feature-gated outside the locked build. The changed macro code introduces no unsafe operations or build script.
 """
 
 [[audits.bumpalo]]
@@ -166,6 +182,14 @@ criteria = "safe-to-deploy"
 delta = "1.11.3 -> 1.12.0"
 notes = """
 Verified both published archive checksums against the corresponding lockfiles. CPPFLAGS goes through the existing flag parser and is passed as compiler arguments before CFLAGS or CXXFLAGS. Reviewed the Windows archive path handling and literal ARM64EC machine flag, as well as the target-table additions. The find-msvc-tools update has a separate audit. Windows toolchain execution was not verified locally.
+"""
+
+[[audits.cc]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.12.0 -> 1.13.0"
+notes = """
+Verified the published archive checksums. Reviewed host and target tool selection, CUDA compiler probes, and source path remapping. Compiler arguments still flow through Command as separate arguments. Object names now classify roots by path component, and probe temporary files are flushed and closed before the compiler reads them. The workspace built on Apple Silicon. Other platform paths were reviewed in source.
 """
 
 [[audits.cfg_aliases]]
@@ -320,6 +344,14 @@ notes = """
 Verified both published archive checksums against the corresponding lockfiles. The BSTR conversion returns an empty OsString before slicing a null or zero-length buffer. The COM setup enumerator stops after errors, end of enumeration, or a null object. Reviewed the caller's termination behavior and mock COM tests. The dependency graph and build capabilities are unchanged. Windows execution was not verified locally.
 """
 
+[[audits.find-msvc-tools]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.1.16 -> 0.1.17"
+notes = """
+Verified the published archive checksums. Reviewed MSVC and SDK path lookup, path joining, and COM and registry argument conversions. Invalid or non-Unicode versions use the pre-existing lookup fallback, and failed path joins omit the affected environment entry. The Windows API calls keep their existing flags. Windows runtime discovery was reviewed in source.
+"""
+
 [[audits.flate2]]
 who = "GLM (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -350,6 +382,14 @@ criteria = "safe-to-deploy"
 version = "0.3.34"
 notes = """
 The reviewed published crate archive matches the locked Cargo checksum. Reviewed all production unsafe operation families with surrounding safe entry contracts across task queues, polling, locks, IO, compatibility and local macro seams. Checked stable Arc task storage, transferred queue refs, exclusive future polling, panic/drop guards, Shared state publication/poisoning, mapped mutex RAII, BiLock pair identity and Unpin requirements, pinned combinator projections, reader initialization/count validation, UTF-8 validity across cancellation/drop and bounded BufWriter copies. Compatibility wakers preserve temporary/owned storage lifetimes. No build script or own filesystem/network/process/environment capability; IO delegates caller-supplied objects. Transitive macro/atomic/runtime implementations retain separate audit obligations. Source-only review; no claim of exhaustive scheduling-logic verification.
+"""
+
+[[audits.getrandom]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.4.3 -> 0.4.4"
+notes = """
+Verified the published archive checksums. The Apple backend passes the destination pointer and length to CCRandomGenerateBytes and returns success only on kCCSuccess. Reviewed the QNX device backend selection, WASI error range, ESP-IDF FFI signature, and UEFI dependency update. The workspace test suite exercised the Apple host. Other platform paths were reviewed in source.
 """
 
 [[audits.hashbrown]]
@@ -414,6 +454,14 @@ criteria = "safe-to-deploy"
 delta = "0.4.34 -> 0.4.35"
 notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. The release contains no runtime source changes: the sole edit to src/lib.rs removes the html_root_url doc attribute, and the rest of the delta is CI/CD rework (pinned action SHAs, rustup-based toolchain setup, split MSRV jobs, and a minimal-permission trusted-publishing workflow) plus changelog and README metadata. No dependency, build-script, unsafe, or capability change; the upstream changelog itself declares the release a CI/CD process verification. Published-source delta review; the unchanged library was not re-tested locally.
+"""
+
+[[audits.memchr]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "2.8.3 -> 2.8.4"
+notes = """
+Verified the published archive checksums. The SIMD equality result now determines the mask type. The active architecture implementations retain their vector widths, comparisons, mask operations, and guarded load ranges. x86_64 configurations without SSE2 use the existing scalar fallback. The workspace test suite ran on Apple Silicon.
 """
 
 [[audits.multiversion]]
@@ -486,6 +534,14 @@ criteria = "safe-to-run"
 delta = "0.14.1 -> 0.15.0"
 notes = """
 Compared the published source delta with registry checksum verification. The 0.15.0 major release is a no_std port (std/core/alloc split, new std and eps features, edition 2024, MSRV 1.85) plus a new EPS string renderer; the QR generation code in bits/canvas/ec/optimize is algorithmically unchanged apart from const-fn, div_ceil and style refactors, and the updated SVG/PIC fixtures carry identical module coordinates. Reviewed the EPS renderer's String-based output path and the std::error::Error impl becoming feature-gated; no unsafe code, build script, or fs/network/process capability appears in the delta, and allocation stays proportional to output size. SVG/PIC output bytes change slightly (visually equivalent re-encodings), which is worth noting for exact-output consumers. Published-source delta review; upstream test suites were not run locally; not an exhaustive semantic audit.
+"""
+
+[[audits.r-efi]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "6.0.0 -> 7.2.0"
+notes = """
+Verified the published archive checksums. Reviewed the expanded UEFI table and protocol declarations and the versioned memory-attributes flags field. The getrandom adapter keeps the status, boot services, and RNG interfaces it already calls. The target-specific binding change was reviewed in source without running firmware.
 """
 
 [[audits.rand]]
@@ -574,6 +630,14 @@ criteria = "safe-to-deploy"
 delta = "1.0.151 -> 1.0.154"
 notes = """
 Compared the published source delta and verified the archive checksum. Reviewed preservation of negative zero by avoiding signed-integer parsing for -0, finite-range filtering in f32 conversion, and the preserve_order hasher selection. qrcode uses serde_json with alloc and does not enable preserve_order; the default ordered map path remains BTreeMap. An isolated build using the same alloc-only profile confirmed -0 remains a floating negative zero. JSON input size remains the caller's responsibility. No new build-time process or FFI capability.
+"""
+
+[[audits.serde_json]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.0.154 -> 1.0.157"
+notes = """
+Verified the published archive checksums. The build script writes generated private module names inside Cargo OUT_DIR. The Value formatter copies whole UTF-8 writes into a bounded buffer, flushes before the next write would exceed capacity, and forwards oversized writes whole. The raw-value validation changes are feature-gated outside the locked build. The all-feature and no-default template JSON tests passed.
 """
 
 [[audits.simd_helpers]]
