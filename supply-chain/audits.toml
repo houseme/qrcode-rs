@@ -52,6 +52,14 @@ notes = """
 Verified the old and new published archive checksums against their lockfiles. The owning iterator now borrows only its initialized range, and the retain guard copies the unprocessed tail from a single mutable buffer pointer. Extension uses capacity-bounded indices and a guard that records each completed write, including zero-sized elements. The small-array clone path copies spare slots as MaybeUninit without increasing the initialized length. The published delta adds no runtime dependency or build script. The no_std build, upstream library and integration tests, and workspace tests passed locally. Miri was not run.
 """
 
+[[audits.autocfg]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.5.1 -> 1.5.2"
+notes = """
+Verified both registry archives against the lockfiles. The library sources are unchanged. The new rustc sysroot query lives in the tests and checks environment flag handling.
+"""
+
 [[audits.bit-set]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-run"
@@ -192,6 +200,14 @@ notes = """
 Verified the published archive checksums. Reviewed host and target tool selection, CUDA compiler probes, and source path remapping. Compiler arguments still flow through Command as separate arguments. Object names now classify roots by path component, and probe temporary files are flushed and closed before the compiler reads them. The workspace built on Apple Silicon. Other platform paths were reviewed in source.
 """
 
+[[audits.cc]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.13.0 -> 1.15.0"
+notes = """
+Verified both registry archives. Reviewed external include arguments, MSVC response-file handling for large object lists, and child exit handling in the parallel compiler driver. Compiler invocations remain argument-based. The workspace and fuzz binaries built on Apple Silicon. The Windows-specific paths were source-reviewed.
+"""
+
 [[audits.cfg_aliases]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-run"
@@ -270,6 +286,14 @@ criteria = "safe-to-run"
 version = "0.3.1"
 notes = """
 Verified the archive checksum and reviewed the x86 CPUID/XGETBV guards and AArch64 HWCAP/sysctl boundaries. SIMD backends receive feature tokens before unsafe entry; CPUID register and OS-state checks gate vector widths. Apple sysctl calls use fixed NUL-terminated feature names and fixed u32 outputs; unsupported names/provider errors can panic, and no Apple runtime test was performed. The qrcode workspace reaches this package only through proptest's ChaCha test RNG; the chacha20 call sites query x86 SIMD features, not the Apple DIT/SHA3 names. No build script or network/process capability.
+"""
+
+[[audits.cpufeatures]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "0.3.1 -> 0.3.2"
+notes = """
+Verified both registry archives. The new build script queries Cargo's rustc for target features using fixed arguments and writes a macro in OUT_DIR. Feature literals come from a fixed list. Reviewed the runtime detection branches that query platform capabilities, including the Apple sysctl result checks. Cross-platform detection was reviewed in source.
 """
 
 [[audits.crc32fast]]
@@ -352,6 +376,14 @@ notes = """
 Verified the published archive checksums. Reviewed MSVC and SDK path lookup, path joining, and COM and registry argument conversions. Invalid or non-Unicode versions use the pre-existing lookup fallback, and failed path joins omit the affected environment entry. The Windows API calls keep their existing flags. Windows runtime discovery was reviewed in source.
 """
 
+[[audits.find-msvc-tools]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.1.17 -> 0.1.18"
+notes = """
+Verified both registry archives. Reviewed registry iteration ending on errors, COM setup, and the Windows binding changes that make procedure lookup signatures explicit. The Windows toolchain search was source-reviewed.
+"""
+
 [[audits.flate2]]
 who = "GLM (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -424,12 +456,28 @@ notes = """
 Verified the archive checksum and reviewed the transparent Slice wrappers, disjoint mutable lookup, and extraction/drop path. Slice casts preserve the underlying Bucket slice layout; get_disjoint_mut checks every index for bounds and duplicates before creating references; extraction tracks initialized and retained lengths before moving the tail and rebuilding indices. The implementation delegates table storage to hashbrown. No build script, FFI, filesystem/network/process capability. The workspace reaches IndexMap only through TOML tooling, and untrusted TOML size remains caller-controlled; no upstream test suite was run locally.
 """
 
+[[audits.indexmap]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "2.14.2 -> 2.15.0"
+notes = """
+Verified both registry archives. Reviewed the new selection operations, which rebuild the lookup indices after reordering entries, and the checked slice splits. The shift insert path checks its index before changing the map.
+"""
+
 [[audits.itoa]]
 who = "GLM (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
 delta = "1.0.18 -> 1.0.19"
 notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. The change converts previously bounds-checked buffer writes in the integer formatting macros into get_unchecked_mut accesses under unsafe, removing index checks where the surrounding digit-count logic already bounds the offset. Reviewed the invariants: the fixed 40-byte buffer is written back-to-front with one decrement per digit or digit pair, the per-type maximum widths fit the buffer including the i128 sign, and the same accounting was already trusted for the adjacent unchecked digit-table lookups. No dependency changes, no build script, no new capabilities. Published-source delta review; upstream tests and the CI miri job were not run locally; not an exhaustive semantic audit.
+"""
+
+[[audits.jobserver]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.1.35 -> 0.1.36"
+notes = """
+Verified both registry archives. Reviewed the ownership of pipe descriptors retained by child commands and the shutdown path for a helper waiting on a token. The pre-exec hook retains the descriptor owner and clears close-on-exec on the pipe it owns. FIFO and inherited descriptor paths avoid that hook.
 """
 
 [[audits.libc]]
@@ -462,6 +510,14 @@ criteria = "safe-to-deploy"
 delta = "2.8.3 -> 2.8.4"
 notes = """
 Verified the published archive checksums. The SIMD equality result now determines the mask type. The active architecture implementations retain their vector widths, comparisons, mask operations, and guarded load ranges. x86_64 configurations without SSE2 use the existing scalar fallback. The workspace test suite ran on Apple Silicon.
+"""
+
+[[audits.moxcms]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.8.1 -> 0.8.2"
+notes = """
+Verified both registry archives. The release changes the pxfm version requirement while retaining identical library sources. The pxfm upgrade has its own audit. Image codec round trips passed on Apple Silicon.
 """
 
 [[audits.multiversion]]
@@ -528,6 +584,14 @@ notes = """
 Compared the published source delta and verified the archive checksum. Reviewed the scoped panic-hook pointer lifetime and unwind restoration guard; initialization stores the prior hook before installing the dispatcher, and the hook pointer is thread-local. The release fixes the hardware-rng RDRAND gate, but qrcode does not enable hardware-rng; its default test RNG uses the standard RNG path. Fork/timeout test features may spawn the current test executable and consume OS randomness, which is intended test-only behavior. rand/bit-set/bit-vec updates are audited separately. Workspace property tests passed, but the entire upstream proptest suite was not run.
 """
 
+[[audits.pxfm]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.1.30 -> 0.2.2"
+notes = """
+Verified both registry archives. Reviewed the feature gates for the additional special functions and the color transform integration, including the math exports consumed by moxcms and the changed generic and FMA evaluation paths. This build uses the default feature set. The dependency adds no build script or runtime dependency. Image codec round trips passed on Apple Silicon.
+"""
+
 [[audits.qrcode]]
 who = "GLM (AI-assisted published-source delta review)"
 criteria = "safe-to-run"
@@ -558,6 +622,14 @@ criteria = "safe-to-run"
 delta = "0.10.3 -> 0.10.4"
 notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. The substantive change is a hand-written Deserialize for UniformDuration that validates offset and mode invariants before constructing the sampler, closing a panic (Duration::new overflow) and a ~1e9-iteration rejection-loop DoS reachable from hostile serialized state; the Large-mode field is retyped from the Uniform<u64> alias to UniformInt<u64>, which does not change the serialized format, and new tests cover six bad-state JSON shapes plus a narrow-range roundtrip. StdRng's field type rename is behavior-neutral and the ThreadRng changes are documentation-only (VM snapshot/restore and per-thread reseed caveats). No dependency changes, no unsafe changes, no new capabilities. Published-source delta review; the serde test paths were not run locally.
+"""
+
+[[audits.rand]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "0.10.4 -> 0.10.5"
+notes = """
+Verified both registry archives. WeightedIndex checks the replacement sum before updating its distribution, and weighted sampling clamps its requested count to the population size. The workspace property tests passed.
 """
 
 [[audits.rand_core]]
@@ -624,6 +696,30 @@ notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. Reviewed the new pub(crate) Padding wrapper over MaybeUninit used for otherwise-unread padding fields with no repr(C) layout change, the ancillary SCM_RIGHTS hardening that clamps cmsg_len to the remaining control-buffer space and rounds payloads to whole file-descriptor sizes, and the xattr rework that stops treating a zero-length buffer as a size query so assume_init can no longer exceed the provided buffer. Also reviewed the 32-bit x86/arm/sparc switch to the *32 syscall variants, the corrected inotify bitflag values, and the documented Apple fallocate behavior change; dependency deltas are minimum bumps of existing dependencies with no new dependencies, build script, or capability change. The unsafe changes are defensive hardening that shrinks previously-unsound windows; rustix is reached only through the dev-only tempfile path in this workspace. Published-source delta review; upstream test suites were not run locally and this is not an exhaustive semantic audit of unchanged code.
 """
 
+[[audits.serde]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
+notes = """
+Verified both registry archives. Reviewed the compiler baseline increase to Rust 1.71, corresponding cfg cleanup, and the atomic implementations gated by std and target support. The serde_core and serde_derive versions were updated together. Workspace and alloc-only template JSON tests passed on stable Rust.
+"""
+
+[[audits.serde_core]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
+notes = """
+Verified both registry archives. Reviewed the compiler cfg cleanup and atomic serialization changes, which gate implementations by target-supported width under std. The alloc-only template JSON tests passed.
+"""
+
+[[audits.serde_derive]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
+notes = """
+Verified both registry archives. The code delta removes automatically_derived from generated remote inherent impls and retains their generated serializer and deserializer bodies. Workspace and alloc-only template JSON tests passed.
+"""
+
 [[audits.serde_json]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -680,6 +776,14 @@ notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. The delta is a rustfmt/style reformat: a token-multiset comparison of lib.rs, arbitrary.rs, specialization.rs and tests.rs shows every difference is comma, brace or import placement, with no change to the inline/heap union layout, spill and drop logic, or any unsafe block. Cargo.toml changes are metadata only (repository moved to the smallvec/smallvec organization, include list replaced by exclude, homepage added, fuzz workspace member dropped). No dependency changes and no new capabilities. Published-source delta review; the reformat was verified by token comparison rather than by running the upstream test suite.
 """
 
+[[audits.smallvec]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.16.6 -> 1.16.7"
+notes = """
+Verified both registry archives. The drain guard restores the live tail on unwind and drops only the initialized range owned by the drain. Reviewed the revised raw pointer use in drain filtering. Bincode support is outside the locked feature graph.
+"""
+
 [[audits.syn]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -732,6 +836,14 @@ notes = """
 Compared the published source delta (spanning releases 1.54.0 and 1.54.1, with about 60% of the diff being new or updated tests) and verified the archive checksum against Cargo.lock. MSRV rises to 1.85; no production dependency versions changed and the crate has no build script. Reviewed the changed unsafe: the new runtime/jspi.rs Emscripten promise/timer FFI and the scheduler-guard pointer handling are cfg-gated to single-threaded wasm32-unknown-emscripten builds; the Windows named-pipe client now owns its CreateFileW handle via OwnedHandle, fixing a leak; the io driver's token dispatch became a named unsafe fn with a documented liveness invariant plus new loom tests; the inject queue's unsafe contract was narrowed and an existing unsafe fn became safe. Checked the new fs timestamp APIs mirroring std, the cooperative copy/retry semantics changes, net readiness and peer-credential fixes, the opt-in unstable sharded spawn_blocking queue (safe Rust with one new opt-in environment variable), semaphore permit widening with checked math, and the timer-wheel and overflow fixes. qrcode-rs enables only Tokio's rt feature. No new network, process, or signal capability and no suspicious code. Published-source delta review; upstream test suites were not run locally and the concurrency changes were reviewed by inspection rather than exhaustive model checking.
 """
 
+[[audits.tokio]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.54.1 -> 1.54.2"
+notes = """
+Verified both registry archives. Reviewed current-thread driver restoration on unwind and join-waker replacement and cleanup. The previous waker is dropped after the task state reflects the new waker. The workspace async tests passed with the rt feature.
+"""
+
 [[audits.toml_datetime]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-run"
@@ -778,6 +890,14 @@ criteria = "safe-to-run"
 delta = "0.25.20+spec-1.1.0 -> 0.25.21+spec-1.1.0"
 notes = """
 Verified both published archive checksums against the corresponding lockfiles. The version bump raises the optional toml_parser minimum to 1.1.7. The published runtime source is unchanged. The parser delta has a separate audit.
+"""
+
+[[audits.toml_edit]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "0.25.21+spec-1.1.0 -> 0.25.22+spec-1.1.0"
+notes = """
+Verified both registry archives. The document parser accesses prefix and suffix spans only when the corresponding key exists. This is a safe Rust source change with no new dependency or build script.
 """
 
 [[audits.toml_parser]]
@@ -932,10 +1052,42 @@ notes = """
 Verified both published archive checksums against the corresponding lockfiles. Reviewed the generated projection changes, including fresh names for aliasing and alignment parameters and field markers scoped to their own const blocks. Packed fields still lose the alignment guarantee and union projections still omit Safe input. The deterministic token hash only namespaces generated identifiers when macro punctuation is present. Snapshot and compile-fail changes cover naming and visibility. The upstream UI suite was not executed locally.
 """
 
+[[audits.zlib-rs]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.6.8 -> 0.6.10"
+notes = """
+Verified both registry archives. Reviewed the window-size validation before resize, initialization of the inflate window and symbol buffer, partially initialized stream views, and checksum publication order. The optional backend is outside the selected workspace compression path. A separate Apple Silicon smoke test exercised its safe flate2 interface with stored and compressed streams, including interoperability with zune-inflate. C and Power ISA paths were source-reviewed.
+"""
+
 [[audits.zune-core]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
 delta = "0.5.3 -> 0.5.4"
 notes = """
 Verified the old and new published archive checksums against their lockfiles. JPEG scale is an optional enum of fixed ratios with full-size output as the default. The thread-count setter keeps positive caller values and clamps zero to one. SIMD option checks now require both the global unsafe opt-in and the matching feature flag before existing CPU detection. The delta adds no unsafe operations, runtime dependencies, or build script. The upstream library tests ran locally. Architecture-specific branches outside the local host were source-reviewed.
+"""
+
+[[audits.zune-core]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.5.4 -> 0.5.5"
+notes = """
+Verified both registry archives. Reviewed buffered reader consumption and position tracking, color space additions, and encoding option defaults. The image crate's JPEG decode path passed a round-trip test.
+"""
+
+[[audits.zune-inflate]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.2.54 -> 0.2.55"
+notes = """
+Verified both registry archives. Reviewed the zlib wrapper, input boundary handling, and the stored-block check against projected output size. The crate forbids unsafe code. OpenEXR and zlib interoperability tests passed, including an output limit equal to the expected decoded size.
+"""
+
+[[audits.zune-jpeg]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.5.15 -> 0.5.17"
+notes = """
+Verified both registry archives. Reviewed header and output size checks, the decoder's row and cancellation boundaries, and the selected JPEG color output path through image. The arithmetic decoder is outside the locked feature graph. A host JPEG round trip passed. Other SIMD architectures were reviewed in source.
 """
