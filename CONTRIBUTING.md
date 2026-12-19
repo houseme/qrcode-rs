@@ -121,6 +121,47 @@ cargo fuzz run encode -- -runs=100
 cargo fuzz run render_svg -- -runs=100
 ```
 
+## Benchmarks and sustained load
+
+Run the Criterion targets on stable Rust. The parallel batch cases use the
+Rayon pool. Keep its size fixed when comparing revisions.
+
+```bash
+cargo test --locked --all-features --benches
+RAYON_NUM_THREADS=4 cargo bench --locked --bench encoding --features parallel,bench-internals
+cargo bench --locked --bench ec
+cargo bench --locked --bench rendering
+cargo bench --locked --bench batch_grid
+cargo bench --locked --bench decoding --features decode-rxing,decode-rqrr
+```
+
+The encoding target includes forced modes at capacity, failed writes, GS1
+and mixed batches. The rendering target covers module scaling and ZIP
+output with many small entries. The decoding target checks the payload
+before timing scans of prepared grayscale frames. Pass a filter such as
+`-- mixed_batch` after the Cargo options to run a single group.
+
+The short concurrent regression runs with ordinary tests. Use release mode
+for the opt-in load test. Both settings take positive integers and default
+to four workers and 250 rounds per worker.
+
+```bash
+QR_STRESS_THREADS=4 QR_STRESS_ROUNDS=1000 cargo test --locked --release --test stress -- --ignored --nocapture
+```
+
+Each round encodes seven inputs at one of four correction levels, rejects
+an oversized stream item, encodes the next item and builds a Micro QR code.
+It checks results against serial output, renders text and, with `image`,
+checks a scaled grayscale image. Throughput counts the nine successful
+symbols per round. The p50, p95 and p99 timings cover a complete worker
+round including checks. Each worker records one duration per round.
+
+For comparisons, build both revisions with the same toolchain, feature set
+and fixtures. Run the baseline, candidate, candidate and baseline in that
+order without competing builds. Check the two baseline measurements for
+drift before interpreting changes. Timing is diagnostic and tests assert
+correctness independently of machine speed.
+
 ## Commit conventions
 
 - Use **conventional-commit** prefixes: `feat:`, `fix:`, `perf:`, `docs:`,

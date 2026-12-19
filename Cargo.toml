@@ -241,6 +241,11 @@ name = "rendering"
 harness = false
 
 [[bench]]
+name = "decoding"
+harness = false
+required-features = ["decode-rxing"]
+
+[[bench]]
 name = "ec"
 harness = false
 

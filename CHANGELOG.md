@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Score normal QR runs and finder patterns in groups of up to 64 lines
+  and retain winning mask colors. Interleave error correction blocks
+  directly into the output buffers.
+- Skip impossible version tiers and select the version before writing
+  forced-mode and GS1 payloads. Bound Structured Append work per symbol.
+- Replicate scanlines for scaled images and PNG contact sheets. Custom
+  canvases retain the default per-module drawing order.
+- Share ZIP header writing between the CLI and batch API. Preserve their
+  respective file-name flags and reject excess entries before writing them.
+
+### Fixed
+
+- Reject invalid versions, missing table rows and out-of-range batch
+  index widths in fallible APIs. Handle incomplete canvases and empty
+  Micro QR data without arithmetic underflow.
+- Preserve the bitstream after an invalid ECI or failed segment sequence.
+  Invalid segment offsets return `QrError::InvalidSegmentRange`.
+- Track the final four data bits in Micro QR M1 and M3 and reject excess
+  bits. Repeated termination preserves the original payload length.
+- Render the same module slice that passed source validation.
+
+### Tests
+
+- Add scalar score comparisons across all normal versions, boundary and
+  output regressions, configurable concurrent load tests and Criterion
+  coverage for encoding, image scaling, ZIP batches and grayscale decoding.
+
 ## [2.2.3] - 2026-12-08
 
 ### Security
