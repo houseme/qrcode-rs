@@ -367,7 +367,9 @@ impl QrCode {
 
     fn encode_with_version(data: &[u8], version: Version, ec_level: EcLevel) -> QrResult<Self> {
         Self::validate_input_length(data)?;
+        let capacity = bits::data_capacity_bits(version, ec_level)?;
         let mut bits = bits::Bits::new(version);
+        bits.reserve(capacity);
         bits.push_optimal_data(data)?;
         bits.push_terminator(ec_level)?;
         Self::with_bits(bits, ec_level)
@@ -403,7 +405,13 @@ impl QrCode {
     pub fn with_bits(bits: bits::Bits, ec_level: EcLevel) -> QrResult<Self> {
         let version = bits.version();
         let encoding_modes = bits.encoding_modes();
-        let remaining_capacity_bits = bits.remaining_capacity_bits(ec_level)?;
+        let capacity = bits.max_len(ec_level)?;
+        // A partial final codeword can hide up to four extra bits from the
+        // byte-length check in construct_codewords.
+        if capacity % 8 != 0 && bits.len() > capacity {
+            return Err(QrError::DataTooLong);
+        }
+        let remaining_capacity_bits = capacity.saturating_sub(bits.payload_bits_len());
         #[cfg(feature = "log")]
         log::debug!("qrcode_rs: encoding at version {version:?}, ec {ec_level:?}");
         let data = bits.into_bytes();
@@ -1013,18 +1021,33 @@ impl QrCode {
     /// # let _ = code;
     /// ```
     pub fn for_gs1<D: AsRef<[u8]>>(data: D) -> QrResult<Self> {
-        let data = data.as_ref();
+        Self::encode_with_header(data.as_ref(), EcLevel::M, 4, bits::Bits::push_fnc1_first_position)
+    }
+
+    // Within each of the three normal QR tiers the character-count fields
+    // have constant widths, so a version-independent prefix needs one plan
+    // per tier and a single write of the selected bitstream.
+    fn encode_with_header(
+        data: &[u8],
+        ec_level: EcLevel,
+        header_bits: usize,
+        write_header: impl FnOnce(&mut bits::Bits) -> QrResult<()>,
+    ) -> QrResult<Self> {
         Self::validate_input_length(data)?;
-        for v in 1..=40 {
-            let version = Version::Normal(v);
-            let mut bits = bits::Bits::new(version);
-            if bits.push_fnc1_first_position().is_err()
-                || bits.push_optimal_data(data).is_err()
-                || bits.push_terminator(EcLevel::M).is_err()
-            {
-                continue;
+        let segments = optimize::Parser::new(data).collect::<Vec<_>>();
+        for checkpoint in [Version::Normal(9), Version::Normal(26), Version::Normal(40)] {
+            let plan = optimize::optimize_segments(&segments, checkpoint);
+            let len = optimize::total_encoded_len(&plan, checkpoint) + header_bits;
+            if len <= bits::data_capacity_bits(checkpoint, ec_level)? {
+                let version = bits::find_min_version(len, ec_level);
+                let mut bits = bits::Bits::new(version);
+                bits.reserve(bits.max_len(ec_level)?);
+                write_header(&mut bits)?;
+                debug_assert_eq!(bits.len(), header_bits);
+                bits.push_segments(data, plan.into_iter())?;
+                bits.push_terminator(ec_level)?;
+                return Self::with_bits(bits, ec_level);
             }
-            return Self::with_bits(bits, EcLevel::M);
         }
         Err(QrError::DataTooLong)
     }
@@ -1109,7 +1132,9 @@ impl QrCode {
     fn with_mode<D: AsRef<[u8]>>(data: D, version: Version, ec_level: EcLevel, mode: Mode) -> QrResult<Self> {
         let data = data.as_ref();
         Self::validate_input_length(data)?;
+        let capacity = bits::data_capacity_bits(version, ec_level)?;
         let mut bits = bits::Bits::new(version);
+        bits.reserve(capacity);
         match mode {
             Mode::Numeric => bits.push_numeric_data(data)?,
             Mode::Alphanumeric => bits.push_alphanumeric_data(data)?,
@@ -1128,27 +1153,24 @@ impl QrCode {
     fn with_mode_auto<D: AsRef<[u8]>>(data: D, ec_level: EcLevel, mode: Mode) -> QrResult<Self> {
         let data = data.as_ref();
         Self::validate_input_length(data)?;
-        let mut last_err = QrError::DataTooLong;
-        for v in 1..=40 {
-            let version = Version::Normal(v);
-            let mut bits = bits::Bits::new(version);
-            let pushed = match mode {
-                Mode::Numeric => bits.push_numeric_data(data),
-                Mode::Alphanumeric => bits.push_alphanumeric_data(data),
-                Mode::Byte => bits.push_byte_data(data),
-                Mode::Kanji => bits.push_kanji_data(data),
-            };
-            if let Err(e) = pushed {
-                last_err = e;
-                continue;
+        let segment = optimize::Segment { mode, begin: 0, end: data.len() };
+        for checkpoint in [Version::Normal(9), Version::Normal(26), Version::Normal(40)] {
+            let len = segment.encoded_len(checkpoint);
+            if len <= bits::data_capacity_bits(checkpoint, ec_level)? {
+                return Self::with_mode(data, bits::find_min_version(len, ec_level), ec_level, mode);
             }
-            if let Err(e) = bits.push_terminator(ec_level) {
-                last_err = e;
-                continue;
-            }
-            return Self::with_bits(bits, ec_level);
         }
-        Err(last_err)
+        // Invalid input takes precedence over capacity in the mode writers.
+        let invalid = match mode {
+            Mode::Numeric => NumericMode::invalid_character(data),
+            Mode::Alphanumeric => AlphanumericMode::invalid_character(data),
+            Mode::Kanji => KanjiMode::invalid_character(data),
+            Mode::Byte => None,
+        };
+        match invalid {
+            Some((position, byte)) => Err(QrError::InvalidCharacter { position, byte }),
+            None => Err(QrError::DataTooLong),
+        }
     }
 
     fn validate_input_length(data: &[u8]) -> QrResult<()> {
@@ -1889,10 +1911,8 @@ impl<D: AsRef<[u8]>> QrCodeBuilder<D> {
     /// used directly; otherwise the smallest fitting version for that mode is
     /// auto-selected.
     ///
-    /// The data must be encodable in the chosen mode: [`Mode::Kanji`] validates
-    /// its Shift-JIS pairs and [`Mode::Byte`] accepts anything, but
-    /// [`Mode::Numeric`] / [`Mode::Alphanumeric`] assume their input already
-    /// matches (as automatic optimization would never select them otherwise).
+    /// The selected mode validates the input when building the code.
+    /// [`Mode::Kanji`] requires Shift-JIS pairs and [`Mode::Byte`] accepts any bytes.
     #[must_use]
     pub fn encoding_mode(mut self, mode: Mode) -> Self {
         self.mode_hint = Some(mode);

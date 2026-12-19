@@ -207,6 +207,7 @@ impl Bits {
         } else {
             if n > 0 {
                 self.push_number(n, number.as_u16());
+                self.payload_bits_len = None;
             }
             Ok(())
         }
@@ -525,11 +526,15 @@ impl Bits {
         let (bits, number) = self.mode_indicator_bits(mode)?;
         if bits > 0 {
             self.push_number(bits, number.as_u16());
+            self.payload_bits_len = None;
         }
         Ok(())
     }
 
     fn mode_indicator_bits(&self, mode: ExtendedMode) -> QrResult<(usize, usize)> {
+        if matches!(self.version, Version::Micro(v) if !(1..=4).contains(&v)) {
+            return Err(QrError::UnsupportedCharacterSet);
+        }
         #[allow(clippy::match_same_arms)]
         let number = match (self.version, mode) {
             (Version::Micro(_), ExtendedMode::Data(Mode::Numeric)) => 0,
@@ -594,10 +599,16 @@ impl Bits {
     /// If the QR code version does not support ECI, this method will return
     /// `Err(QrError::UnsupportedCharacterSet)`.
     ///
-    /// If the designator is outside the expected range, this method will
-    /// return `Err(QrError::InvalidECIDesignator)`.
+    /// Out-of-range values return [`QrError::InvalidEciDesignator`] without
+    /// appending a mode indicator.
     pub fn push_eci_designator(&mut self, eci_designator: u32) -> QrResult<()> {
-        self.reserve(12); // assume the common case that eci_designator <= 127.
+        if self.version.is_micro() {
+            return Err(QrError::UnsupportedCharacterSet);
+        }
+        if eci_designator > 999_999 {
+            return Err(QrError::InvalidEciDesignator { value: eci_designator });
+        }
+        self.reserve(28);
         self.push_mode_indicator(ExtendedMode::Eci)?;
         match eci_designator {
             0..=127 => {
@@ -607,12 +618,11 @@ impl Bits {
                 self.push_number(2, 0b10);
                 self.push_number(14, eci_designator.as_u16());
             }
-            16384..=999_999 => {
+            _ => {
                 self.push_number(3, 0b110);
                 self.push_number(5, (eci_designator >> 16).as_u16());
                 self.push_number(16, (eci_designator & 0xffff).as_u16());
             }
-            _ => return Err(QrError::InvalidEciDesignator { value: eci_designator }),
         }
         Ok(())
     }
@@ -1576,17 +1586,18 @@ impl Bits {
     /// `ec_level` for the given version (e.g. `Version::Micro(1)` with
     /// `EcLevel::H`).
     pub fn push_terminator(&mut self, ec_level: EcLevel) -> QrResult<()> {
+        let data_length = self.max_len(ec_level)?;
         let terminator_size = match self.version {
             Version::Micro(a) => a.as_usize() * 2 + 1,
             Version::Normal(_) => 4,
         };
 
         let cur_length = self.len();
-        let data_length = self.max_len(ec_level)?;
         if cur_length > data_length {
             return Err(QrError::DataTooLong);
         }
-        self.payload_bits_len = Some(cur_length);
+        self.payload_bits_len.get_or_insert(cur_length);
+        self.reserve(data_length - cur_length);
 
         let terminator_size = min(terminator_size, data_length - cur_length);
         if terminator_size > 0 {
@@ -1606,6 +1617,8 @@ impl Bits {
         if self.len() < data_length {
             self.data.push(0);
         }
+        // M1 and M3 store only the high nibble of the last data byte.
+        self.bit_offset = data_length % 8;
 
         Ok(())
     }
@@ -1675,28 +1688,42 @@ mod finish_tests {
 //{{{ Front end.
 
 impl Bits {
-    /// Push a segmented data to the bits, and then terminate it.
+    /// Appends all segments, leaving the stream unchanged on error.
     ///
     /// # Errors
     ///
-    /// Returns `Err(QrError::DataTooLong)` on overflow.
-    ///
-    /// Returns `Err(QrError::InvalidData)` if the segment refers to incorrectly
-    /// encoded byte sequences.
-    pub fn push_segments<I>(&mut self, data: &[u8], segments_iter: I) -> QrResult<()>
+    /// Returns [`QrError::InvalidSegmentRange`] for an invalid byte range or
+    /// the first error from a mode-specific encoder.
+    pub fn push_segments<I>(&mut self, data: &[u8], mut segments_iter: I) -> QrResult<()>
     where
         I: Iterator<Item = Segment>,
     {
-        for segment in segments_iter {
-            let slice = &data[segment.begin..segment.end];
+        // Appends can only modify the last existing byte. Keep that byte and
+        // the metadata so even a single-pass iterator needs no staging buffer.
+        let len = self.data.len();
+        let last = self.data.last().copied();
+        let previous = (self.bit_offset, self.encoding_modes, self.payload_bits_len);
+        let result = segments_iter.try_for_each(|segment| {
+            let slice = data.get(segment.begin..segment.end).ok_or(QrError::InvalidSegmentRange {
+                begin: segment.begin,
+                end: segment.end,
+                len: data.len(),
+            })?;
             match segment.mode {
                 Mode::Numeric => self.push_numeric_data(slice),
                 Mode::Alphanumeric => self.push_alphanumeric_data(slice),
                 Mode::Byte => self.push_byte_data(slice),
                 Mode::Kanji => self.push_kanji_data(slice),
-            }?;
+            }
+        });
+        if result.is_err() {
+            self.data.truncate(len);
+            if let Some(byte) = last {
+                self.data[len - 1] = byte;
+            }
+            (self.bit_offset, self.encoding_modes, self.payload_bits_len) = previous;
         }
-        Ok(())
+        result
     }
 
     /// Pushes the data the bits, using the optimal encoding.
@@ -1705,6 +1732,9 @@ impl Bits {
     ///
     /// Returns `Err(QrError::DataTooLong)` on overflow.
     pub fn push_optimal_data(&mut self, data: &[u8]) -> QrResult<()> {
+        if matches!(self.version, Version::Micro(v) if !(1..=4).contains(&v)) {
+            return Err(QrError::UnsupportedCharacterSet);
+        }
         let segments = Parser::new(data).optimize(self.version);
         self.push_segments(data, segments)
     }
@@ -1773,9 +1803,6 @@ pub fn data_capacity_bits(version: Version, ec_level: EcLevel) -> QrResult<usize
 /// Returns `Err(QrError::DataTooLong)` if the data is too long to fit even the
 /// highest QR code version.
 pub fn encode_auto(data: &[u8], ec_level: EcLevel) -> QrResult<Bits> {
-    if data.len() > crate::limits::DEFAULT_MAX_DATA_LENGTH {
-        return Err(QrError::DataTooLong);
-    }
     encode_auto_with_max_version(data, ec_level, 40)
 }
 
@@ -1789,39 +1816,53 @@ pub fn encode_auto_with_max_version(data: &[u8], ec_level: EcLevel, max_version:
     if !(1..=40).contains(&max_version) {
         return Err(QrError::InvalidResourceLimits);
     }
-    let segments = Parser::new(data).collect::<Vec<Segment>>();
-    let mut checkpoints = [0_i16; 4];
-    let mut checkpoint_count = 0;
-    for candidate in [9_i16, 26, 40, max_version] {
-        if candidate <= max_version && !checkpoints[..checkpoint_count].contains(&candidate) {
-            checkpoints[checkpoint_count] = candidate;
-            checkpoint_count += 1;
-        }
+    // Numeric is the densest mode (ten bits for three bytes). Bound even
+    // direct callers before allocating parser or optimizer state.
+    let capacity = data_capacity_bits(Version::Normal(max_version), ec_level)?;
+    if data.len() > crate::limits::DEFAULT_MAX_DATA_LENGTH || data.len() > capacity * 3 / 10 {
+        return Err(QrError::DataTooLong);
     }
-    for candidate in checkpoints[..checkpoint_count].iter() {
-        let version = Version::Normal(*candidate);
-        let opt_segments = optimize_segments(&segments, version);
-        let total_len = total_encoded_len(&opt_segments, version);
-        let data_capacity = version.fetch(ec_level, &DATA_LENGTHS)?;
-        if total_len <= data_capacity {
-            let min_version = find_min_version_up_to(total_len, ec_level, *candidate);
-            let mut bits = Bits::new(min_version);
-            bits.reserve(total_len);
-            bits.push_segments(data, opt_segments.into_iter())?;
-            bits.push_terminator(ec_level)?;
-            return Ok(bits);
+    let segments = Parser::new(data).collect::<Vec<_>>();
+    // Lower bound in sixths of a bit per byte, ignoring headers and
+    // rounding. Merging can only promote segments to a more expensive mode.
+    let minimum = segments
+        .iter()
+        .map(|s| {
+            let cost = match s.mode {
+                Mode::Numeric => 20,      // 10 bits per three digits
+                Mode::Alphanumeric => 33, // 11 bits per pair
+                Mode::Kanji => 39,        // 13 bits per two bytes
+                Mode::Byte => 48,
+            };
+            (s.end - s.begin) * cost
+        })
+        .sum::<usize>()
+        .div_ceil(6);
+    for tier in [9, 26, 40] {
+        let version = Version::Normal(tier.min(max_version));
+        let available = data_capacity_bits(version, ec_level)?;
+        if minimum <= available {
+            let optimized;
+            let plan = if segments.len() <= 1 {
+                &segments
+            } else {
+                optimized = optimize_segments(&segments, version);
+                &optimized
+            };
+            let total_len = total_encoded_len(plan, version);
+            if total_len <= available {
+                let mut bits = Bits::new(find_min_version(total_len, ec_level));
+                bits.reserve(bits.max_len(ec_level)?);
+                bits.push_segments(data, plan.iter().copied())?;
+                bits.push_terminator(ec_level)?;
+                return Ok(bits);
+            }
+        }
+        if tier >= max_version {
+            break;
         }
     }
     Err(QrError::DataTooLong)
-}
-
-fn find_min_version_up_to(length: usize, ec_level: EcLevel, max_version: i16) -> Version {
-    for version in 1..=max_version {
-        if DATA_LENGTHS[(version - 1) as usize][ec_level as usize] >= length {
-            return Version::Normal(version);
-        }
-    }
-    Version::Normal(max_version)
 }
 
 /// Automatically determines the minimum Micro QR version to store the data,
@@ -1838,8 +1879,8 @@ fn find_min_version_up_to(length: usize, ec_level: EcLevel, max_version: i16) ->
 /// by any Micro QR version (e.g. `EcLevel::H`).
 pub fn encode_auto_micro(data: &[u8], ec_level: EcLevel) -> QrResult<Bits> {
     // M4 supports every error-correction level available to any Micro version.
-    Version::Micro(4).fetch(ec_level, &DATA_LENGTHS)?;
-    if data.len() > crate::limits::DEFAULT_MAX_DATA_LENGTH {
+    let capacity = data_capacity_bits(Version::Micro(4), ec_level)?;
+    if data.len() > capacity * 3 / 10 {
         return Err(QrError::DataTooLong);
     }
     let segments = Parser::new(data).collect::<Vec<Segment>>();
@@ -1860,7 +1901,7 @@ pub fn encode_auto_micro(data: &[u8], ec_level: EcLevel) -> QrResult<Bits> {
         let total_len = total_encoded_len(&opt_segments, version);
         if total_len <= data_capacity {
             let mut bits = Bits::new(version);
-            bits.reserve(total_len);
+            bits.reserve(data_capacity);
             bits.push_segments(data, opt_segments.into_iter())?;
             bits.push_terminator(ec_level)?;
             return Ok(bits);
@@ -1872,20 +1913,9 @@ pub fn encode_auto_micro(data: &[u8], ec_level: EcLevel) -> QrResult<Bits> {
 /// Finds the smallest version (QR code only) that can store N bits of data
 /// in the given error correction level.
 pub fn find_min_version(length: usize, ec_level: EcLevel) -> Version {
-    let mut base = 0_usize;
-    let mut size = 39;
-    while size > 1 {
-        let half = size / 2;
-        let mid = base + half;
-        // mid is always in [0, size).
-        // mid >= 0: by definition
-        // mid < size: mid = size / 2 + size / 4 + size / 8 ...
-        base = if DATA_LENGTHS[mid][ec_level as usize] > length { base } else { mid };
-        size -= half;
-    }
-    // base is always in [0, mid) because base <= mid.
-    base = if DATA_LENGTHS[base][ec_level as usize] >= length { base } else { base + 1 };
-    Version::Normal((base + 1).as_i16())
+    // Preserve the historical upper bound of V40 even on oversize queries.
+    let index = DATA_LENGTHS[..39].partition_point(|row| row[ec_level as usize] < length);
+    Version::Normal((index + 1).as_i16())
 }
 
 #[cfg(test)]
@@ -1902,6 +1932,29 @@ mod encode_auto_tests {
         assert_eq!(find_min_version(640, EcLevel::L), Version::Normal(4));
         assert_eq!(find_min_version(641, EcLevel::L), Version::Normal(5));
         assert_eq!(find_min_version(999999, EcLevel::H), Version::Normal(40));
+    }
+
+    #[test]
+    fn version_search_includes_exact_capacities_for_all_ec_levels() {
+        for ec in [EcLevel::L, EcLevel::M, EcLevel::Q, EcLevel::H] {
+            for v in 1..=40 {
+                let capacity = super::data_capacity_bits(Version::Normal(v), ec).unwrap();
+                assert_eq!(find_min_version(capacity, ec), Version::Normal(v));
+                assert_eq!(find_min_version(capacity + 1, ec), Version::Normal((v + 1).min(40)));
+            }
+        }
+    }
+
+    #[test]
+    fn tier_skipping_preserves_the_largest_valid_payloads() {
+        for data in [vec![b'1'; 7089], vec![b'A'; 4296], vec![0; 2953], b"\x93\x5f".repeat(1817)] {
+            let bits = encode_auto(&data, EcLevel::L).unwrap();
+            assert_eq!(bits.version(), Version::Normal(40));
+            assert_eq!(encode_auto_with_max_version(&data, EcLevel::L, 39).err(), Some(QrError::DataTooLong));
+        }
+        let oversized = b"A1".repeat(3545);
+        assert_eq!(encode_auto_with_max_version(&oversized, EcLevel::L, 40).err(), Some(QrError::DataTooLong));
+        assert_eq!(encode_auto_with_max_version(&oversized, EcLevel::L, 0).err(), Some(QrError::InvalidResourceLimits));
     }
 
     #[test]

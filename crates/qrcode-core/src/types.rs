@@ -92,6 +92,16 @@ pub enum QrError {
         /// Number of data bytes supplied by the caller.
         actual: usize,
     },
+
+    /// A segment's half-open byte range is reversed or outside the input.
+    InvalidSegmentRange {
+        /// First byte in the segment.
+        begin: usize,
+        /// Exclusive end of the segment.
+        end: usize,
+        /// Number of input bytes.
+        len: usize,
+    },
 }
 
 impl Display for QrError {
@@ -118,6 +128,9 @@ impl Display for QrError {
             QrError::EncodingTimeout => fmt.write_str("encoding exceeded configured timeout"),
             QrError::InvalidDataLength { expected, actual } => {
                 write!(fmt, "invalid encoded data length: expected {expected} bytes, got {actual}")
+            }
+            QrError::InvalidSegmentRange { begin, end, len } => {
+                write!(fmt, "invalid segment range {begin}..{end} for {len} input bytes")
             }
         }
     }
@@ -164,6 +177,7 @@ impl QrError {
             QrError::InvalidDataLength { .. } => Some(
                 "encode and pad the data with Bits::push_terminator for the requested version and correction level",
             ),
+            QrError::InvalidSegmentRange { .. } => Some("use segment offsets satisfying begin <= end <= input length"),
         }
     }
 }
@@ -323,25 +337,20 @@ impl Version {
     ///
     /// # Errors
     ///
-    /// If the entry compares equal to the default value of `T`, this method
-    /// returns `Err(QrError::InvalidVersion)`.
+    /// Returns [`QrError::InvalidVersion`] if the version or table row is
+    /// missing, or a Micro QR entry compares equal to the default value of `T`.
     pub fn fetch<T>(self, ec_level: EcLevel, table: &[[T; 4]]) -> QrResult<T>
     where
         T: PartialEq + Default + Copy,
     {
-        match self {
-            Version::Normal(v @ 1..=40) => {
-                return Ok(table[(v - 1).as_usize()][ec_level as usize]);
-            }
-            Version::Micro(v @ 1..=4) => {
-                let obj = table[(v + 39).as_usize()][ec_level as usize];
-                if obj != T::default() {
-                    return Ok(obj);
-                }
-            }
-            _ => {}
-        }
-        Err(QrError::InvalidVersion { version: self, ec_level })
+        let invalid = QrError::InvalidVersion { version: self, ec_level };
+        let index = match self {
+            Version::Normal(v @ 1..=40) => v - 1,
+            Version::Micro(v @ 1..=4) => v + 39,
+            _ => return Err(invalid),
+        };
+        let value = table.get(index.as_usize()).ok_or(invalid)?[ec_level as usize];
+        if self.is_micro() && value == T::default() { Err(invalid) } else { Ok(value) }
     }
 
     /// The number of bits needed to encode the mode indicator.
@@ -539,6 +548,18 @@ mod parse_tests {
         assert_eq!(EcLevel::from_str("q"), Ok(EcLevel::Q));
         assert_eq!(EcLevel::from_str("  H "), Ok(EcLevel::H));
         assert_eq!(EcLevel::from_str("X"), Err(EnumParseError("expected one of L, M, Q, H")));
+    }
+
+    #[test]
+    fn short_tables_return_a_version_error_for_missing_rows() {
+        let table = [[1_u8; 4]; 1];
+        assert_eq!(Version::Normal(1).fetch(EcLevel::Q, &table), Ok(1));
+        for version in [Version::Normal(2), Version::Micro(3)] {
+            assert_eq!(
+                version.fetch(EcLevel::Q, &table),
+                Err(QrError::InvalidVersion { version, ec_level: EcLevel::Q })
+            );
+        }
     }
 
     #[test]

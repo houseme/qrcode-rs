@@ -37,7 +37,7 @@ use alloc::{
     vec::Vec,
 };
 
-use core::cmp::{max, min};
+use core::cmp::max;
 
 use crate::cast::As;
 use crate::types::{Color, EcLevel, Version};
@@ -1598,10 +1598,8 @@ impl Canvas {
     where
         I: Iterator<Item = (i16, i16)>,
     {
-        let length = codewords.len();
-        let last_word = if is_half_codeword_at_end { length - 1 } else { length };
         for (i, b) in codewords.iter().enumerate() {
-            let bits_end = if i == last_word { 4 } else { 0 };
+            let bits_end = if is_half_codeword_at_end && i + 1 == codewords.len() { 4 } else { 0 };
             'outside: for j in (bits_end..=7).rev() {
                 let color = if (*b & (1 << j)) == 0 { Color::Light } else { Color::Dark };
                 for (x, y) in coords.by_ref() {
@@ -1634,6 +1632,16 @@ mod draw_codewords_test {
     use crate::canvas::Canvas;
     use crate::types::{EcLevel, Version};
 
+    #[test]
+    fn empty_micro_data_does_not_consume_a_half_codeword() {
+        for v in [1, 3] {
+            let mut canvas = Canvas::new(Version::Micro(v), EcLevel::L);
+            canvas.draw_all_functional_patterns();
+            let original = canvas.modules.clone();
+            canvas.draw_data(&[], &[]);
+            assert_eq!(canvas.modules, original);
+        }
+    }
     #[test]
     fn test_micro_qr_1() {
         let mut c = Canvas::new(Version::Micro(1), EcLevel::L);
@@ -2189,27 +2197,121 @@ fn compute_light_side_penalty_score(width: usize, modules: &[u8]) -> u32 {
     (h + v + 15 * max(h, v)).as_u32()
 }
 
-fn compute_adjacent_penalty_score(width: usize, modules: &[u8], is_horizontal: bool) -> u32 {
-    if is_horizontal {
-        compute_horizontal_adjacent_penalty_score(width, modules)
-    } else {
-        compute_vertical_adjacent_penalty_score(width, modules)
+// Each bit represents an independent line. The four zero words on either
+// side act as light modules for finder patterns at the edge of the symbol.
+fn score_lines(padded: &[u64], active: u64) -> (u32, u32) {
+    let mut adjacent = 0;
+    let mut previous = 0;
+    for w in padded[4..padded.len() - 4].windows(5) {
+        // A run of 5+n modules contains 1+n equal windows. Award the
+        // extra two points only on the first window of each run.
+        let same = active & !((w[0] ^ w[1]) | (w[1] ^ w[2]) | (w[2] ^ w[3]) | (w[3] ^ w[4]));
+        adjacent += same.count_ones() + 2 * (same & !previous).count_ones();
+        previous = same;
     }
+
+    let mut finders = 0;
+    for w in padded.windows(15) {
+        let pattern = w[4] & !w[5] & w[6] & w[7] & w[8] & !w[9] & w[10];
+        let before = w[0] | w[1] | w[2] | w[3];
+        let after = w[11] | w[12] | w[13] | w[14];
+        // Count 1011101 once even when both sides are clear.
+        finders += (pattern & !(before & after)).count_ones();
+    }
+    (adjacent, finders)
 }
 
-fn compute_horizontal_adjacent_penalty_score(width: usize, modules: &[u8]) -> u32 {
-    modules.chunks_exact(width).map(compute_line_adjacent_penalty_score).sum()
+fn compute_line_penalties(width: usize, modules: &[u8]) -> u32 {
+    const MAX_WIDTH: usize = Version::Normal(40).width() as usize;
+    let mut buffer = [0_u64; MAX_WIDTH + 8];
+    let padded = &mut buffer[..width + 8];
+    let mut adjacent = 0;
+    let mut horizontal = 0;
+    let mut vertical = 0;
+    for start in (0..width).step_by(64) {
+        let end = (start + 64).min(width);
+        let active = u64::MAX >> (64 - (end - start));
+        let words = &mut padded[4..4 + width];
+        words.fill(0);
+        for row in modules[start * width..end * width].chunks_exact(width) {
+            for (word, &module) in words.iter_mut().zip(row) {
+                *word = (*word << 1) | u64::from(module);
+            }
+        }
+        let (runs, finders) = score_lines(padded, active);
+        adjacent += runs;
+        horizontal += finders;
+
+        for (word, row) in padded[4..4 + width].iter_mut().zip(modules.chunks_exact(width)) {
+            // Each module is 0 or 1. Multiplication shifts the low bits
+            // of eight bytes into distinct positions in the high byte.
+            let (groups, tail) = row[start..end].as_chunks::<8>();
+            let mut bits = 0_u64;
+            for &group in groups {
+                let byte = u64::from_le_bytes(group).wrapping_mul(0x0102_0408_1020_4080) >> 56;
+                bits = (bits << 8) | byte;
+            }
+            *word = tail.iter().fold(bits, |bits, &module| (bits << 1) | u64::from(module));
+        }
+        let (runs, finders) = score_lines(padded, active);
+        adjacent += runs;
+        vertical += finders;
+    }
+    // Each of the three fixed finders contributes three matches per axis.
+    adjacent + 40 * (horizontal.saturating_sub(9) + vertical.saturating_sub(9))
 }
 
-fn compute_vertical_adjacent_penalty_score(width: usize, modules: &[u8]) -> u32 {
-    let mut total_score = 0;
+#[cfg(any(test, feature = "bench-internals"))]
+use scalar_lines::{compute_adjacent_penalty_score, compute_finder_penalty_score};
 
-    for x in 0..width {
+#[cfg(any(test, feature = "bench-internals"))]
+mod scalar_lines {
+    use core::cmp::min;
+
+    pub(super) fn compute_adjacent_penalty_score(width: usize, modules: &[u8], is_horizontal: bool) -> u32 {
+        if is_horizontal {
+            compute_horizontal_adjacent_penalty_score(width, modules)
+        } else {
+            compute_vertical_adjacent_penalty_score(width, modules)
+        }
+    }
+
+    fn compute_horizontal_adjacent_penalty_score(width: usize, modules: &[u8]) -> u32 {
+        modules.chunks_exact(width).map(compute_line_adjacent_penalty_score).sum()
+    }
+
+    fn compute_vertical_adjacent_penalty_score(width: usize, modules: &[u8]) -> u32 {
+        let mut total_score = 0;
+
+        for x in 0..width {
+            let mut last_color = 2;
+            let mut consecutive_len = 1_u32;
+
+            for y in 0..width {
+                let color = modules[y * width + x];
+                if color == last_color {
+                    consecutive_len += 1;
+                } else {
+                    last_color = color;
+                    if consecutive_len >= 5 {
+                        total_score += consecutive_len - 2;
+                    }
+                    consecutive_len = 1;
+                }
+            }
+
+            total_score += adjacent_run_score(consecutive_len);
+        }
+
+        total_score
+    }
+
+    fn compute_line_adjacent_penalty_score(line: &[u8]) -> u32 {
+        let mut total_score = 0;
         let mut last_color = 2;
         let mut consecutive_len = 1_u32;
 
-        for y in 0..width {
-            let color = modules[y * width + x];
+        for &color in line {
             if color == last_color {
                 consecutive_len += 1;
             } else {
@@ -2221,131 +2323,111 @@ fn compute_vertical_adjacent_penalty_score(width: usize, modules: &[u8]) -> u32 
             }
         }
 
-        total_score += adjacent_run_score(consecutive_len);
+        total_score + adjacent_run_score(consecutive_len)
     }
 
-    total_score
-}
+    fn adjacent_run_score(consecutive_len: u32) -> u32 {
+        if consecutive_len >= 5 { consecutive_len - 2 } else { 0 }
+    }
 
-fn compute_line_adjacent_penalty_score(line: &[u8]) -> u32 {
-    let mut total_score = 0;
-    let mut last_color = 2;
-    let mut consecutive_len = 1_u32;
+    const FINDER_LIKE_PATTERN_BITS: u8 = 0b1011101;
+    const FINDER_LIKE_PATTERN_WIDTH: usize = 7;
+    const FINDER_LIKE_PATTERN_MASK: u8 = (1 << FINDER_LIKE_PATTERN_WIDTH) - 1;
 
-    for &color in line {
-        if color == last_color {
-            consecutive_len += 1;
+    pub(super) fn compute_finder_penalty_score(width: usize, modules: &[u8], is_horizontal: bool) -> u32 {
+        let total_score = if is_horizontal {
+            compute_horizontal_finder_penalty_score(width, modules)
         } else {
-            last_color = color;
-            if consecutive_len >= 5 {
-                total_score += consecutive_len - 2;
-            }
-            consecutive_len = 1;
-        }
+            compute_vertical_finder_penalty_score(width, modules)
+        };
+
+        // Public canvases may not yet contain all three fixed finder patterns.
+        total_score.saturating_sub(360)
     }
 
-    total_score + adjacent_run_score(consecutive_len)
-}
+    fn compute_horizontal_finder_penalty_score(width: usize, modules: &[u8]) -> u32 {
+        modules.chunks_exact(width).map(compute_line_finder_penalty_score).sum()
+    }
 
-fn adjacent_run_score(consecutive_len: u32) -> u32 {
-    if consecutive_len >= 5 { consecutive_len - 2 } else { 0 }
-}
+    fn compute_vertical_finder_penalty_score(width: usize, modules: &[u8]) -> u32 {
+        let mut total_score = 0;
 
-const FINDER_LIKE_PATTERN_BITS: u8 = 0b1011101;
-const FINDER_LIKE_PATTERN_WIDTH: usize = 7;
-const FINDER_LIKE_PATTERN_MASK: u8 = (1 << FINDER_LIKE_PATTERN_WIDTH) - 1;
+        for x in 0..width {
+            let mut window = initial_vertical_finder_window(width, modules, x);
 
-fn compute_finder_penalty_score(width: usize, modules: &[u8], is_horizontal: bool) -> u32 {
-    let total_score = if is_horizontal {
-        compute_horizontal_finder_penalty_score(width, modules)
-    } else {
-        compute_vertical_finder_penalty_score(width, modules)
-    };
+            for y in 0..width.saturating_sub(FINDER_LIKE_PATTERN_WIDTH - 1) {
+                if y > 0 {
+                    window = roll_finder_window(window, modules[(y + FINDER_LIKE_PATTERN_WIDTH - 1) * width + x]);
+                }
 
-    total_score - 360
-}
+                if window != FINDER_LIKE_PATTERN_BITS {
+                    continue;
+                }
 
-fn compute_horizontal_finder_penalty_score(width: usize, modules: &[u8]) -> u32 {
-    modules.chunks_exact(width).map(compute_line_finder_penalty_score).sum()
-}
+                if !vertical_range_has_dark(width, modules, x, y.saturating_sub(4), y)
+                    || !vertical_range_has_dark(
+                        width,
+                        modules,
+                        x,
+                        y + FINDER_LIKE_PATTERN_WIDTH,
+                        min(y + FINDER_LIKE_PATTERN_WIDTH + 4, width),
+                    )
+                {
+                    total_score += 40;
+                }
+            }
+        }
 
-fn compute_vertical_finder_penalty_score(width: usize, modules: &[u8]) -> u32 {
-    let mut total_score = 0;
+        total_score
+    }
 
-    for x in 0..width {
-        let mut window = initial_vertical_finder_window(width, modules, x);
+    fn compute_line_finder_penalty_score(line: &[u8]) -> u32 {
+        let mut total_score = 0;
+        let mut window = initial_finder_window(line);
 
-        for y in 0..width.saturating_sub(FINDER_LIKE_PATTERN_WIDTH - 1) {
-            if y > 0 {
-                window = roll_finder_window(window, modules[(y + FINDER_LIKE_PATTERN_WIDTH - 1) * width + x]);
+        for offset in 0..line.len().saturating_sub(FINDER_LIKE_PATTERN_WIDTH - 1) {
+            if offset > 0 {
+                window = roll_finder_window(window, line[offset + FINDER_LIKE_PATTERN_WIDTH - 1]);
             }
 
             if window != FINDER_LIKE_PATTERN_BITS {
                 continue;
             }
 
-            if !vertical_range_has_dark(width, modules, x, y.saturating_sub(4), y)
-                || !vertical_range_has_dark(
-                    width,
-                    modules,
-                    x,
-                    y + FINDER_LIKE_PATTERN_WIDTH,
-                    min(y + FINDER_LIKE_PATTERN_WIDTH + 4, width),
+            if !line_range_has_dark(line, offset.saturating_sub(4), offset)
+                || !line_range_has_dark(
+                    line,
+                    offset + FINDER_LIKE_PATTERN_WIDTH,
+                    min(offset + FINDER_LIKE_PATTERN_WIDTH + 4, line.len()),
                 )
             {
                 total_score += 40;
             }
         }
+
+        total_score
     }
 
-    total_score
-}
-
-fn compute_line_finder_penalty_score(line: &[u8]) -> u32 {
-    let mut total_score = 0;
-    let mut window = initial_finder_window(line);
-
-    for offset in 0..line.len().saturating_sub(FINDER_LIKE_PATTERN_WIDTH - 1) {
-        if offset > 0 {
-            window = roll_finder_window(window, line[offset + FINDER_LIKE_PATTERN_WIDTH - 1]);
-        }
-
-        if window != FINDER_LIKE_PATTERN_BITS {
-            continue;
-        }
-
-        if !line_range_has_dark(line, offset.saturating_sub(4), offset)
-            || !line_range_has_dark(
-                line,
-                offset + FINDER_LIKE_PATTERN_WIDTH,
-                min(offset + FINDER_LIKE_PATTERN_WIDTH + 4, line.len()),
-            )
-        {
-            total_score += 40;
-        }
+    fn initial_finder_window(line: &[u8]) -> u8 {
+        line.iter().take(FINDER_LIKE_PATTERN_WIDTH).fold(0, |window, &module| roll_finder_window(window, module))
     }
 
-    total_score
-}
+    fn initial_vertical_finder_window(width: usize, modules: &[u8], x: usize) -> u8 {
+        (0..min(FINDER_LIKE_PATTERN_WIDTH, width))
+            .fold(0, |window, y| roll_finder_window(window, modules[y * width + x]))
+    }
 
-fn initial_finder_window(line: &[u8]) -> u8 {
-    line.iter().take(FINDER_LIKE_PATTERN_WIDTH).fold(0, |window, &module| roll_finder_window(window, module))
-}
+    fn roll_finder_window(window: u8, module: u8) -> u8 {
+        ((window << 1) | (module & 1)) & FINDER_LIKE_PATTERN_MASK
+    }
 
-fn initial_vertical_finder_window(width: usize, modules: &[u8], x: usize) -> u8 {
-    (0..min(FINDER_LIKE_PATTERN_WIDTH, width)).fold(0, |window, y| roll_finder_window(window, modules[y * width + x]))
-}
+    fn vertical_range_has_dark(width: usize, modules: &[u8], x: usize, start: usize, end: usize) -> bool {
+        (start..end).any(|y| modules[y * width + x] != 0)
+    }
 
-fn roll_finder_window(window: u8, module: u8) -> u8 {
-    ((window << 1) | (module & 1)) & FINDER_LIKE_PATTERN_MASK
-}
-
-fn vertical_range_has_dark(width: usize, modules: &[u8], x: usize, start: usize, end: usize) -> bool {
-    (start..end).any(|y| modules[y * width + x] != 0)
-}
-
-fn line_range_has_dark(line: &[u8], start: usize, end: usize) -> bool {
-    line[start..end].iter().any(|&module| module != 0)
+    fn line_range_has_dark(line: &[u8], start: usize, end: usize) -> bool {
+        line[start..end].iter().any(|&module| module != 0)
+    }
 }
 
 fn compute_block_penalty_score(width: usize, modules: &[u8]) -> u32 {
@@ -2638,13 +2720,9 @@ fn compute_block_penalty_score_scalar_tail(row: &[u8], next_row: &[u8], start: u
 fn compute_total_penalty_score_from_bytes(version: Version, width: usize, modules: &[u8]) -> u32 {
     match version {
         Version::Normal(_) => {
-            let s1_a = compute_adjacent_penalty_score(width, modules, true);
-            let s1_b = compute_adjacent_penalty_score(width, modules, false);
-            let s2 = compute_block_penalty_score(width, modules);
-            let s3_a = compute_finder_penalty_score(width, modules, true);
-            let s3_b = compute_finder_penalty_score(width, modules, false);
-            let s4 = compute_balance_penalty_score(modules);
-            s1_a + s1_b + s2 + s3_a + s3_b + s4
+            compute_line_penalties(width, modules)
+                + compute_block_penalty_score(width, modules)
+                + compute_balance_penalty_score(modules)
         }
         Version::Micro(_) => compute_light_side_penalty_score(width, modules),
     }
@@ -2724,6 +2802,14 @@ mod penalty_tests {
              #.....#.#.##.#...#.##\n\
              #######.....####....#"
         );
+    }
+
+    #[test]
+    fn incomplete_normal_canvas_does_not_underflow_finder_penalties() {
+        let canvas = Canvas::new(Version::Normal(1), EcLevel::L);
+        let (best, _, score) = canvas.apply_best_mask_with_score();
+        assert_eq!(u32::from(score), best.compute_total_penalty_scores());
+        assert!(score < u16::MAX);
     }
 
     #[test]
@@ -2824,6 +2910,36 @@ mod penalty_tests {
             compute_total_penalty_score_from_bytes(c.version, c.width.as_usize(), &modules),
             compute_total_penalty_score_from_bytes_scalar(c.version, c.width.as_usize(), &modules)
         );
+    }
+
+    #[test]
+    fn mask_scores_match_scalar_at_every_width_and_stripe_boundary() {
+        let mut seed = 7_u32;
+        for v in 1..=40 {
+            let version = Version::Normal(v);
+            let width = version.width().as_usize();
+            let mut grid = vec![0; width * width];
+            for case in 0..5 {
+                for (i, module) in grid.iter_mut().enumerate() {
+                    let (x, y) = (i % width, i / width);
+                    *module = match case {
+                        0 => 0,
+                        1 => 1,
+                        2 => u8::from((x / 5 + y / 6) % 2 == 0),
+                        3 => u8::from(matches!((x + y) % 11, 0 | 2 | 3 | 4 | 6)),
+                        _ => {
+                            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                            (seed >> 31) as u8
+                        }
+                    };
+                }
+                assert_eq!(
+                    compute_total_penalty_score_from_bytes(version, width, &grid),
+                    compute_total_penalty_score_from_bytes_scalar(version, width, &grid),
+                    "v{v}, case {case}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -2945,20 +3061,24 @@ impl Canvas {
         };
         let mut scratch = vec![0; self.modules.len()];
         let mut best_pattern = patterns[0];
-        self.write_masked_module_bytes(best_pattern, &mut scratch);
-        let mut best_score = compute_total_penalty_score_from_bytes(self.version, self.width.as_usize(), &scratch);
-
-        for &pattern in &patterns[1..] {
+        let mut best_score = u32::MAX;
+        let mut modules = Vec::with_capacity(self.modules.len());
+        for &pattern in patterns {
             self.write_masked_module_bytes(pattern, &mut scratch);
             let score = compute_total_penalty_score_from_bytes(self.version, self.width.as_usize(), &scratch);
             if score < best_score {
                 best_score = score;
                 best_pattern = pattern;
+                // The candidate already includes format information. Copy
+                // its colors directly instead of masking a cloned canvas.
+                modules.clear();
+                modules.extend(
+                    scratch.iter().map(|&bit| Module::Masked(if bit == 0 { Color::Light } else { Color::Dark })),
+                );
             }
         }
 
-        let mut best_canvas = self.clone();
-        best_canvas.apply_mask(best_pattern);
+        let best_canvas = Self { modules, ..*self };
         (best_canvas, best_pattern, u16::try_from(best_score).unwrap_or(u16::MAX))
     }
 

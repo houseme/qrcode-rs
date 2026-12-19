@@ -2,7 +2,7 @@
 //! 2..=16 QR symbols.
 //!
 //! Each symbol in a Structured Append sequence carries a 20-bit header (see
-//! [`Bits::push_structured_append_header`]) at the very start of its bit
+//! [`crate::bits::Bits::push_structured_append_header`]) at the very start of its bit
 //! stream, before the data mode indicator, so a spec-aware decoder can
 //! reassemble the original message in order and verify it via the shared
 //! parity byte.
@@ -20,9 +20,7 @@ use core::cmp::min;
 use core::fmt::{Display, Error, Formatter};
 
 use crate::QrCode;
-use crate::bits::{self, Bits};
-use crate::optimize::{Parser, Segment, optimize_segments, total_encoded_len};
-use crate::types::{EcLevel, QrError, QrResult, Version};
+use crate::types::{EcLevel, QrError, QrResult};
 
 /// A Structured Append sequence builder: splits one payload across 2..=16 QR
 /// symbols.
@@ -125,30 +123,9 @@ impl<'a> StructuredAppend<'a> {
 /// Append header, picking the smallest version that fits the chunk plus the
 /// 20-bit header overhead.
 ///
-/// Mirrors [`bits::encode_auto`](bits::encode_auto)'s tier-based search:
-/// the segment split is constant within a character-count tier (the per-segment
-/// length is tier-invariant), so we optimize once per tier (V9 / V26 / V40) and
-/// let [`bits::find_min_version`] pick the smallest fitting version. This runs
-/// the optimizer ~3× per chunk instead of ~40×. The constant 20-bit header is
-/// added to the encoded length before the capacity check.
+/// The header contains a 4-bit mode, 8-bit sequence and 8-bit parity.
 fn encode_one_symbol(data: &[u8], position: u8, total: u8, parity: u8, ec: EcLevel) -> QrResult<QrCode> {
-    let segments = Parser::new(data).collect::<Vec<Segment>>();
-    for &checkpoint in &[Version::Normal(9), Version::Normal(26), Version::Normal(40)] {
-        let opt = optimize_segments(&segments, checkpoint);
-        // +20 bits: the Structured Append header (4-bit mode + 8-bit sequence
-        // indicator + 8-bit parity) prepended before the data mode indicator.
-        let total_len = total_encoded_len(&opt, checkpoint) + 20;
-        if total_len <= bits::data_capacity_bits(checkpoint, ec)? {
-            let version = bits::find_min_version(total_len, ec);
-            let mut bits = Bits::new(version);
-            bits.reserve(total_len);
-            bits.push_structured_append_header(position, total, parity)?;
-            bits.push_segments(data, opt.into_iter())?;
-            bits.push_terminator(ec)?;
-            return QrCode::with_bits(bits, ec);
-        }
-    }
-    Err(QrError::DataTooLong)
+    QrCode::encode_with_header(data, ec, 20, |bits| bits.push_structured_append_header(position, total, parity))
 }
 
 /// Errors returned by [`reassemble`] when decoded Structured Append symbols

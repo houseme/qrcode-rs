@@ -24,8 +24,6 @@ use alloc::{
     vec::Vec,
 };
 
-use core::ops::Deref;
-
 use crate::types::{EcLevel, QrError, QrResult, Version};
 
 //------------------------------------------------------------------------------
@@ -42,17 +40,17 @@ use crate::types::{EcLevel, QrError, QrResult, Version};
 /// generator polynomial of degree N.
 pub fn create_error_correction_code(data: &[u8], ec_code_size: usize) -> Vec<u8> {
     let log_den = GENERATOR_POLYNOMIALS[ec_code_size];
-    let mut work = Vec::with_capacity(data.len() + ec_code_size);
+    let mut work = vec![0; data.len() + ec_code_size];
     polynomial_remainder(data, log_den, &mut work);
     work.split_off(data.len())
 }
 
 #[inline]
-fn polynomial_remainder<'a>(data: &[u8], log_den: &[u8], work: &'a mut Vec<u8>) -> &'a [u8] {
+fn polynomial_remainder<'a>(data: &[u8], log_den: &[u8], work: &'a mut [u8]) -> &'a [u8] {
     let data_len = data.len();
-    work.clear();
-    work.extend_from_slice(data);
-    work.resize(data_len + log_den.len(), 0);
+    let work = &mut work[..data_len + log_den.len()];
+    work[..data_len].copy_from_slice(data);
+    work[data_len..].fill(0);
 
     // rust-lang-nursery/rust-clippy#2213
     for i in 0..data_len {
@@ -197,7 +195,7 @@ mod ec_tests {
 
     #[test]
     fn reused_remainder_buffer_matches_legacy_for_every_supported_degree() {
-        let mut work = Vec::new();
+        let mut work = [0; 256 + 69];
         for (degree, log_den) in GENERATOR_POLYNOMIALS.iter().enumerate() {
             for len in [0, 1, 2, 3, 15, 16, 31, 123, 256] {
                 let mixed = (0..len).map(|index| ((index * 73 + 19) % 256) as u8).collect::<Vec<_>>();
@@ -215,36 +213,6 @@ mod ec_tests {
             }
         }
     }
-}
-
-//}}}
-//------------------------------------------------------------------------------
-//{{{ Interleave support
-
-/// This method interleaves a vector of slices into a single vector.
-///
-/// It will first insert all the first elements of the slices in `blocks`, then
-/// all the second elements, then all the third elements, and so on.
-///
-/// The longest slice must be at the last of `blocks`, and `blocks` must not be
-/// empty.
-fn interleave<T: Copy, V: Deref<Target = [T]>>(blocks: &[V]) -> Vec<T> {
-    let last_block_len = blocks.last().expect("non-empty blocks").len();
-    let mut res = Vec::with_capacity(last_block_len * blocks.len());
-    for i in 0..last_block_len {
-        for t in blocks {
-            if i < t.len() {
-                res.push(t[i]);
-            }
-        }
-    }
-    res
-}
-
-#[test]
-fn test_interleave() {
-    let res = interleave(&[&b"1234"[..], b"5678", b"abcdef", b"ghijkl"]);
-    assert_eq!(&*res, b"15ag26bh37ci48djekfl");
 }
 
 //}}}
@@ -275,33 +243,40 @@ pub fn construct_codewords(rawbits: &[u8], version: Version, ec_level: EcLevel) 
     }
     let ec_bytes = version.fetch(ec_level, &EC_BYTES_PER_BLOCK)?;
 
-    // Divide the data into blocks.
-    let mut blocks = Vec::with_capacity(blocks_count);
-    blocks.extend(rawbits[..block_1_end].chunks(block_1_size));
-    if block_2_size > 0 {
-        blocks.extend(rawbits[block_1_end..].chunks(block_2_size));
+    // A QR Reed-Solomon block, including parity, fits in 255 symbols.
+    let mut work = [0; 255];
+    let log_den = GENERATOR_POLYNOMIALS[ec_bytes];
+    if blocks_count == 1 {
+        return Ok((rawbits.to_vec(), polynomial_remainder(rawbits, log_den, &mut work).to_vec()));
     }
 
-    // Generate EC codes.
+    let mut data = vec![0; total_size];
     let mut ec_vec = vec![0; ec_bytes * blocks_count];
-    let mut work = Vec::with_capacity(block_1_size.max(block_2_size) + ec_bytes);
-    let log_den = GENERATOR_POLYNOMIALS[ec_bytes];
-    for (block_index, block) in blocks.iter().enumerate() {
+    let (short, long) = rawbits.split_at(block_1_end);
+    // Group two (if present) has exactly one more byte per block. Its
+    // unmatched bytes form the final, shorter row in the interleaved data.
+    debug_assert!(long.is_empty() || block_2_size == block_1_size + 1);
+    let blocks = short.chunks_exact(block_1_size).chain(long.chunks_exact(block_1_size + 1));
+    for (block_index, block) in blocks.enumerate() {
+        for (byte_index, &byte) in block[..block_1_size].iter().enumerate() {
+            data[byte_index * blocks_count + block_index] = byte;
+        }
+        if let Some(&extra) = block.get(block_1_size) {
+            data[block_1_size * blocks_count + block_index - block_1_count] = extra;
+        }
         let remainder = polynomial_remainder(block, log_den, &mut work);
         for (byte_index, &byte) in remainder.iter().enumerate() {
             ec_vec[byte_index * blocks_count + block_index] = byte;
         }
     }
 
-    let blocks_vec = interleave(&blocks);
-
-    Ok((blocks_vec, ec_vec))
+    Ok((data, ec_vec))
 }
 
 #[cfg(test)]
 mod construct_codewords_test {
     use crate::bits::{Bits, data_capacity_bits};
-    use crate::ec::{DATA_BYTES_PER_BLOCK, construct_codewords, legacy};
+    use crate::ec::{DATA_BYTES_PER_BLOCK, EC_BYTES_PER_BLOCK, construct_codewords, legacy};
     use crate::types::{EcLevel, QrError, Version};
 
     #[test]
@@ -340,6 +315,9 @@ mod construct_codewords_test {
                     continue;
                 };
                 checked_combinations += 1;
+                assert!(count_2 == 0 || size_2 == size_1 + 1);
+                let degree = version.fetch(ec_level, &EC_BYTES_PER_BLOCK).unwrap();
+                assert!(size_1.max(size_2) + degree <= 255, "{version:?} {ec_level:?}");
                 let expected_len = size_1 * count_1 + size_2 * count_2;
                 let mixed = (0..expected_len).map(|index| ((index * 73 + 19) % 256) as u8).collect::<Vec<_>>();
                 let mut bits = Bits::new(version);

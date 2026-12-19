@@ -1,5 +1,6 @@
 use qrcode_rs::bits::{self, Bits};
-use qrcode_rs::{EcLevel, QrCode, QrError, Version};
+use qrcode_rs::optimize::Segment;
+use qrcode_rs::{EcLevel, Mode, QrCode, QrError, Version};
 
 #[test]
 fn test_max_version_qr_v40() {
@@ -90,12 +91,132 @@ fn test_all_micro_versions_encode() {
     for v in 1..=4 {
         let version = Version::Micro(v);
         let result = QrCode::with_version(b"0", version, EcLevel::L);
-        if v == 1 {
-            let _ = result;
-        } else {
-            assert!(result.is_ok(), "Micro version M{v} should encode 1 digit");
+        assert!(result.is_ok(), "Micro version M{v} should encode 1 digit");
+    }
+}
+
+#[test]
+fn micro_padding_tracks_the_last_half_byte_and_rejects_extra_bits() {
+    for v in [1, 3] {
+        let version = Version::Micro(v);
+        let mut bits = Bits::new(version);
+        bits.push_numeric_data(b"1").unwrap();
+        let payload = bits.len();
+        bits.push_terminator(EcLevel::L).unwrap();
+        assert_eq!(bits.len(), bits.max_len(EcLevel::L).unwrap());
+        bits.push_terminator(EcLevel::L).unwrap();
+        assert_eq!(bits.payload_bits_len(), payload);
+        bits.push_number_checked(1, 1).unwrap();
+        assert_eq!(QrCode::with_bits(bits, EcLevel::L).err(), Some(QrError::DataTooLong));
+    }
+}
+
+#[test]
+fn gs1_matches_explicit_fnc1_at_each_version_tier() {
+    for data in [vec![], b"0104912345123459".to_vec(), b"A1".repeat(250), vec![b'x'; 1600]] {
+        let code = QrCode::for_gs1(&data).unwrap();
+        let encode = |version| {
+            let mut bits = Bits::new(Version::Normal(version));
+            bits.push_fnc1_first_position()?;
+            bits.push_optimal_data(&data)?;
+            bits.push_terminator(EcLevel::M)?;
+            QrCode::with_bits(bits, EcLevel::M)
+        };
+        let Version::Normal(v) = code.version() else { panic!("expected normal QR") };
+        assert_eq!(code.colors(), encode(v).unwrap().colors());
+        if v > 1 {
+            assert_eq!(encode(v - 1).err(), Some(QrError::DataTooLong));
         }
     }
+}
+
+#[test]
+fn invalid_versions_are_rejected_before_mode_or_padding_arithmetic() {
+    for version in [
+        Version::Micro(i16::MIN),
+        Version::Micro(0),
+        Version::Micro(5),
+        Version::Micro(i16::MAX),
+        Version::Normal(i16::MIN),
+        Version::Normal(41),
+    ] {
+        let error = QrError::InvalidVersion { version, ec_level: EcLevel::L };
+        assert_eq!(QrCode::with_version(b"12A", version, EcLevel::L).err(), Some(error));
+        let forced = QrCode::builder(b"12").version(version).ec_level(EcLevel::L).force_mode(Mode::Numeric);
+        assert_eq!(forced.build().err(), Some(error));
+        assert_eq!(Bits::new(version).push_terminator(EcLevel::L), Err(error));
+    }
+}
+
+#[test]
+fn invalid_eci_does_not_leave_a_mode_indicator_in_the_stream() {
+    let mut bits = Bits::new(Version::Normal(1));
+    bits.push_numeric_data(b"42").unwrap();
+    let before = bits.len();
+    assert_eq!(bits.push_eci_designator(u32::MAX), Err(QrError::InvalidEciDesignator { value: u32::MAX }));
+    assert_eq!(bits.len(), before);
+    bits.push_byte_data(b"ok").unwrap();
+    let mut control = Bits::new(Version::Normal(1));
+    control.push_numeric_data(b"42").unwrap();
+    control.push_byte_data(b"ok").unwrap();
+    assert_eq!(bits.into_bytes(), control.into_bytes());
+    assert_eq!(Bits::new(Version::Micro(4)).push_eci_designator(u32::MAX), Err(QrError::UnsupportedCharacterSet));
+}
+
+#[test]
+fn failed_segment_sequence_restores_partial_bytes_and_metadata() {
+    for (mode, begin, end) in [(Mode::Byte, 3, 2), (Mode::Byte, 0, usize::MAX), (Mode::Numeric, 1, 2)] {
+        let mut bits = Bits::new(Version::Normal(1));
+        bits.push_alphanumeric_data(b"A").unwrap();
+        let before = (bits.len(), bits.encoding_modes(), bits.payload_bits_len());
+        let segments = [Segment { mode: Mode::Byte, begin: 0, end: 1 }, Segment { mode, begin, end }];
+        let error = if mode == Mode::Numeric {
+            QrError::InvalidCharacter { position: 0, byte: b'a' }
+        } else {
+            QrError::InvalidSegmentRange { begin, end, len: 3 }
+        };
+        assert_eq!(bits.push_segments(b"1a2", segments.into_iter()), Err(error));
+        assert_eq!((bits.len(), bits.encoding_modes(), bits.payload_bits_len()), before);
+        bits.push_numeric_data(b"23").unwrap();
+        let mut control = Bits::new(Version::Normal(1));
+        control.push_alphanumeric_data(b"A").unwrap();
+        control.push_numeric_data(b"23").unwrap();
+        assert_eq!(bits.into_bytes(), control.into_bytes());
+    }
+}
+
+#[test]
+fn forced_modes_pick_the_first_fitting_version_at_tier_boundaries() {
+    for (mode, unit) in
+        [(Mode::Byte, &b"x"[..]), (Mode::Numeric, b"1"), (Mode::Alphanumeric, b"A"), (Mode::Kanji, b"\x93\x5f")]
+    {
+        for v in [9, 26, 40] {
+            let version = Version::Normal(v);
+            let payload_bits = bits::data_capacity_bits(version, EcLevel::L).unwrap()
+                - version.mode_bits_count()
+                - mode.length_bits_count(version);
+            let max = (0..=7089).take_while(|&n| mode.data_bits_count(n) <= payload_bits).last().unwrap();
+            for len in [max, max + 1] {
+                let data = unit.repeat(len);
+                let builder = || QrCode::builder(&data).ec_level(EcLevel::L).force_mode(mode);
+                let result = builder().build();
+                if v == 40 && len > max {
+                    assert_eq!(result.err(), Some(QrError::DataTooLong), "{mode:?}");
+                    continue;
+                }
+                let expected = Version::Normal(if len == max { v } else { v + 1 });
+                let code = result.unwrap();
+                assert_eq!(code.version(), expected, "{mode:?}, {len}");
+                assert_eq!(code.colors(), builder().version(expected).build().unwrap().colors());
+            }
+        }
+    }
+    let mut invalid = vec![b'A'; 4297];
+    invalid[4296] = b'a';
+    assert_eq!(
+        QrCode::builder(invalid).force_mode(Mode::Alphanumeric).build().err(),
+        Some(QrError::InvalidCharacter { position: 4296, byte: b'a' })
+    );
 }
 
 #[test]

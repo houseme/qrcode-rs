@@ -2,7 +2,7 @@
 //!
 //! Run with: `cargo bench --bench encoding`
 
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use qrcode_rs::bits::Bits;
 use qrcode_rs::canvas::Canvas;
 #[cfg(feature = "bench-internals")]
@@ -10,7 +10,8 @@ use qrcode_rs::canvas::MaskPattern;
 use qrcode_rs::ec;
 use qrcode_rs::optimize::{Parser, optimize_segments};
 use qrcode_rs::structured_append::StructuredAppend;
-use qrcode_rs::{EcLevel, QrCode, Version};
+use qrcode_rs::{EcLevel, Mode, QrCode, Version};
+use std::hint::black_box;
 
 fn prepared_canvas(version: Version, ec_level: EcLevel, payload: &[u8]) -> Canvas {
     let mut bits = Bits::new(version);
@@ -144,6 +145,53 @@ fn bench_encode(c: &mut Criterion) {
     g.finish();
 }
 
+fn bench_forced_modes(c: &mut Criterion) {
+    let mut group = c.benchmark_group("forced_mode");
+    for (name, mode, data) in [
+        ("numeric", Mode::Numeric, vec![b'1'; 7089]),
+        ("alphanumeric", Mode::Alphanumeric, vec![b'A'; 4296]),
+        ("byte", Mode::Byte, vec![0xff; 2953]),
+        ("kanji", Mode::Kanji, b"\x93\x5f".repeat(1817)),
+    ] {
+        group.bench_function(name, |b| {
+            b.iter(|| QrCode::builder(black_box(&data)).ec_level(EcLevel::L).force_mode(mode).build().unwrap())
+        });
+    }
+    let oversized = vec![b'A'; 4297];
+    let invalid = [vec![b'1'; 7088], vec![b'x']].concat();
+    for (name, mode, data) in
+        [("over_capacity", Mode::Alphanumeric, oversized), ("invalid_last_byte", Mode::Numeric, invalid)]
+    {
+        group.bench_function(name, |b| {
+            b.iter(|| QrCode::builder(black_box(&data)).ec_level(EcLevel::L).force_mode(mode).build().err().unwrap())
+        });
+    }
+    group.finish();
+}
+
+fn bench_mixed_batches(c: &mut Criterion) {
+    let mut group = c.benchmark_group("mixed_batch");
+    for count in [16, 256] {
+        let inputs: Vec<_> = (0..count)
+            .map(|i| match i % 4 {
+                0 => format!("{i:024}").into_bytes(),
+                1 => format!("ORDER-{i:06}").into_bytes(),
+                2 => format!("https://example.org/item/{i}").into_bytes(),
+                _ => vec![i as u8; 256],
+            })
+            .collect();
+        group.throughput(Throughput::Elements(count as u64));
+        group.bench_function(BenchmarkId::new("serial", count), |b| {
+            b.iter(|| QrCode::batch(black_box(&inputs), EcLevel::M).unwrap())
+        });
+        #[cfg(feature = "parallel")]
+        group.bench_function(BenchmarkId::new("parallel", count), |b| {
+            b.iter(|| QrCode::par_batch(black_box(&inputs), EcLevel::M).unwrap())
+        });
+    }
+    group.finish();
+}
+
 fn bench_micro_encoding(c: &mut Criterion) {
     let mut micro = c.benchmark_group("micro_encoding");
     for (name, payload) in [
@@ -185,6 +233,8 @@ fn bench_segmentation(c: &mut Criterion) {
     segmentation.finish();
 
     let mut automatic = c.benchmark_group("auto_encoding");
+    let gs1 = b"A1".repeat(500);
+    automatic.bench_function("gs1_mixed_1000", |b| b.iter(|| QrCode::for_gs1(black_box(&gs1)).unwrap()));
     automatic.bench_function("single_numeric_1024", |b| {
         b.iter(|| qrcode_rs::bits::encode_auto(std::hint::black_box(&numeric), EcLevel::L).unwrap())
     });
@@ -203,5 +253,12 @@ fn bench_segmentation(c: &mut Criterion) {
     automatic.finish();
 }
 
-criterion_group!(benches, bench_encode, bench_micro_encoding, bench_segmentation);
+criterion_group!(
+    benches,
+    bench_encode,
+    bench_micro_encoding,
+    bench_segmentation,
+    bench_forced_modes,
+    bench_mixed_batches
+);
 criterion_main!(benches);
