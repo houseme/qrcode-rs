@@ -204,12 +204,12 @@ impl<I> QrBatchBuilder<I> {
         F: FnMut(&QrCode, usize) -> Result<Vec<u8>, E>,
     {
         let Self { inputs, ec_level, file_prefix, file_extension, start_index } = self;
-        let mut writer = ZipBytesWriter::new(output);
+        let mut writer = ZipBytesWriter::new(output, UTF8_NAMES);
         for (index, input) in inputs.into_iter().enumerate() {
             let code = QrCode::with_error_correction_level(input, ec_level).map_err(BatchZipError::Encode)?;
             let bytes = render(&code, index).map_err(BatchZipError::Render)?;
             let name = batch_file_name(&file_prefix, start_index as u128 + index as u128, &file_extension);
-            writer.write_file(&name, &bytes, compression).map_err(BatchZipError::Pack)?;
+            writer.write_file(Cow::Owned(name), &bytes, compression).map_err(BatchZipError::Pack)?;
         }
         writer.finish().map_err(BatchZipError::Pack)?;
         Ok(())
@@ -321,11 +321,9 @@ impl BatchOutput<Vec<u8>> {
     /// Returns [`BatchPackError`] when names are invalid, compression fails, or
     /// the archive exceeds classic ZIP size/count limits.
     pub fn to_zip_with(&self, compression: ZipCompression) -> Result<Vec<u8>, BatchPackError> {
-        let mut writer = ZipBytesWriter::new(Vec::new());
-        for entry in &self.entries {
-            writer.write_file(entry.name(), entry.data(), compression)?;
-        }
-        writer.finish()
+        let mut output = Vec::new();
+        self.write_zip_with(&mut output, compression)?;
+        Ok(output)
     }
 
     /// Writes an uncompressed ZIP directly to a caller-supplied output.
@@ -360,9 +358,9 @@ impl BatchOutput<Vec<u8>> {
         output: &mut W,
         compression: ZipCompression,
     ) -> Result<(), BatchPackError> {
-        let mut writer = ZipBytesWriter::new(output);
+        let mut writer = ZipBytesWriter::new(output, UTF8_NAMES);
         for entry in &self.entries {
-            writer.write_file(entry.name(), entry.data(), compression)?;
+            writer.write_file(Cow::Borrowed(entry.name()), entry.data(), compression)?;
         }
         writer.finish()?;
         Ok(())
@@ -461,23 +459,13 @@ impl BatchOutput<QrCode> {
             canvas.0 = style.dark;
 
             for (y, row) in code.colors().chunks_exact(code.width()).enumerate() {
-                let mut x = 0;
-                while x < row.len() {
-                    if row[x] == crate::Color::Light {
-                        x += 1;
-                        continue;
-                    }
-                    let start = x;
-                    while x < row.len() && row[x] != crate::Color::Light {
-                        x += 1;
-                    }
-                    canvas.draw_dark_rect(
-                        left + (quiet_zone + start as u32) * style.module_width,
-                        top + (quiet_zone + y as u32) * style.module_height,
-                        (x - start) as u32 * style.module_width,
-                        style.module_height,
-                    );
-                }
+                canvas.draw_module_row(
+                    left + quiet_zone * style.module_width,
+                    top + (quiet_zone + y as u32) * style.module_height,
+                    row,
+                    style.module_width,
+                    style.module_height,
+                );
             }
         }
 
@@ -683,31 +671,40 @@ fn validate_zip_name(name: &str) -> Result<(), BatchPackError> {
     Ok(())
 }
 
-struct ZipBytesWriter<W> {
+const UTF8_NAMES: u16 = 1 << 11;
+
+pub(crate) struct ZipBytesWriter<'a, W> {
     output: W,
+    name_flags: u16,
     offset: u64,
-    entries: Vec<ZipEntry>,
+    entries: Vec<ZipEntry<'a>>,
 }
 
-struct ZipEntry {
-    name: String,
-    crc32: u32,
-    compressed_size: u32,
-    uncompressed_size: u32,
-    compression_method: u16,
+struct ZipEntry<'a> {
+    name: Cow<'a, str>,
+    // Local and central headers share the same fields from the extraction
+    // version through the extra-field length. Keep them in wire order.
+    fields: [u8; 26],
     local_header_offset: u32,
 }
 
-impl<W: std::io::Write> ZipBytesWriter<W> {
-    fn new(output: W) -> Self {
-        Self { output, offset: 0, entries: Vec::new() }
+impl<'a, W: std::io::Write> ZipBytesWriter<'a, W> {
+    pub(crate) fn new(output: W, name_flags: u16) -> Self {
+        Self { output, name_flags, offset: 0, entries: Vec::new() }
     }
 
-    fn write_file(&mut self, name: &str, bytes: &[u8], compression: ZipCompression) -> Result<(), BatchPackError> {
-        validate_zip_name(name)?;
-        let name_bytes = name.as_bytes();
-        let name_len = u16::try_from(name_bytes.len())
-            .map_err(|_| BatchPackError::EntryNameTooLong { name: name.to_string(), len: name_bytes.len() })?;
+    pub(crate) fn write_file(
+        &mut self,
+        name: Cow<'a, str>,
+        bytes: &[u8],
+        compression: ZipCompression,
+    ) -> Result<(), BatchPackError> {
+        if self.entries.len() == usize::from(u16::MAX) {
+            return Err(BatchPackError::TooManyEntries { count: self.entries.len() + 1 });
+        }
+        validate_zip_name(&name)?;
+        let name_len = u16::try_from(name.len())
+            .map_err(|_| BatchPackError::EntryNameTooLong { name: name.to_string(), len: name.len() })?;
         let uncompressed_size = u32::try_from(bytes.len())
             .map_err(|_| BatchPackError::EntryTooLarge { name: name.to_string(), len: bytes.len() })?;
         let local_header_offset = u32::try_from(self.offset).map_err(|_| BatchPackError::ArchiveTooLarge)?;
@@ -716,78 +713,50 @@ impl<W: std::io::Write> ZipBytesWriter<W> {
         let compressed_size = u32::try_from(payload.len())
             .map_err(|_| BatchPackError::EntryTooLarge { name: name.to_string(), len: payload.len() })?;
 
-        self.write_u32(0x0403_4b50)?;
-        self.write_u16(20)?;
-        self.write_u16(1 << 11)?; // Entry names are encoded as UTF-8.
-        self.write_u16(compression_method)?;
-        self.write_u16(0)?;
-        self.write_u16(0)?;
-        self.write_u32(crc32)?;
-        self.write_u32(compressed_size)?;
-        self.write_u32(uncompressed_size)?;
-        self.write_u16(name_len)?;
-        self.write_u16(0)?;
-        self.write_all(name_bytes)?;
+        let mut fields = [0; 26];
+        fields[..2].copy_from_slice(&20_u16.to_le_bytes());
+        fields[2..4].copy_from_slice(&self.name_flags.to_le_bytes());
+        fields[4..6].copy_from_slice(&compression_method.to_le_bytes());
+        // Zero timestamps, no extra fields.
+        fields[10..14].copy_from_slice(&crc32.to_le_bytes());
+        fields[14..18].copy_from_slice(&compressed_size.to_le_bytes());
+        fields[18..22].copy_from_slice(&uncompressed_size.to_le_bytes());
+        fields[22..24].copy_from_slice(&name_len.to_le_bytes());
+
+        let mut header = [0; 30];
+        header[..4].copy_from_slice(b"PK\x03\x04");
+        header[4..].copy_from_slice(&fields);
+        self.write_all(&header)?;
+        self.write_all(name.as_bytes())?;
         self.write_all(&payload)?;
-        self.entries.push(ZipEntry {
-            name: name.to_string(),
-            crc32,
-            compressed_size,
-            uncompressed_size,
-            compression_method,
-            local_header_offset,
-        });
+        self.entries.push(ZipEntry { name, fields, local_header_offset });
         Ok(())
     }
 
-    fn finish(mut self) -> Result<W, BatchPackError> {
+    pub(crate) fn finish(mut self) -> Result<W, BatchPackError> {
         let central_dir_offset = u32::try_from(self.offset).map_err(|_| BatchPackError::ArchiveTooLarge)?;
         let entry_count = u16::try_from(self.entries.len())
             .map_err(|_| BatchPackError::TooManyEntries { count: self.entries.len() })?;
 
-        // Move metadata out so central headers can borrow names without a
-        // second name allocation for every entry.
-        let entries = core::mem::take(&mut self.entries);
-        for entry in entries {
-            let name_bytes = entry.name.as_bytes();
-            let name_len = u16::try_from(name_bytes.len())
-                .map_err(|_| BatchPackError::EntryNameTooLong { name: entry.name.clone(), len: name_bytes.len() })?;
-            let ZipEntry { crc32, compressed_size, uncompressed_size, compression_method, local_header_offset, .. } =
-                entry;
-
-            self.write_u32(0x0201_4b50)?;
-            self.write_u16(20)?;
-            self.write_u16(20)?;
-            self.write_u16(1 << 11)?; // Match the local header's UTF-8 flag.
-            self.write_u16(compression_method)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u32(crc32)?;
-            self.write_u32(compressed_size)?;
-            self.write_u32(uncompressed_size)?;
-            self.write_u16(name_len)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u32(0)?;
-            self.write_u32(local_header_offset)?;
-            self.write_all(name_bytes)?;
+        let mut header = [0; 46];
+        header[..4].copy_from_slice(b"PK\x01\x02");
+        header[4..6].copy_from_slice(&20_u16.to_le_bytes());
+        for entry in core::mem::take(&mut self.entries) {
+            header[6..32].copy_from_slice(&entry.fields);
+            header[42..].copy_from_slice(&entry.local_header_offset.to_le_bytes());
+            self.write_all(&header)?;
+            self.write_all(entry.name.as_bytes())?;
         }
 
-        let central_dir_size = self
-            .offset
-            .checked_sub(u64::from(central_dir_offset))
-            .and_then(|size| u32::try_from(size).ok())
-            .ok_or(BatchPackError::ArchiveTooLarge)?;
-        self.write_u32(0x0605_4b50)?;
-        self.write_u16(0)?;
-        self.write_u16(0)?;
-        self.write_u16(entry_count)?;
-        self.write_u16(entry_count)?;
-        self.write_u32(central_dir_size)?;
-        self.write_u32(central_dir_offset)?;
-        self.write_u16(0)?;
+        let central_dir_size =
+            u32::try_from(self.offset - u64::from(central_dir_offset)).map_err(|_| BatchPackError::ArchiveTooLarge)?;
+        let mut end = [0; 22];
+        end[..4].copy_from_slice(b"PK\x05\x06");
+        end[8..10].copy_from_slice(&entry_count.to_le_bytes());
+        end[10..12].copy_from_slice(&entry_count.to_le_bytes());
+        end[12..16].copy_from_slice(&central_dir_size.to_le_bytes());
+        end[16..20].copy_from_slice(&central_dir_offset.to_le_bytes());
+        self.write_all(&end)?;
         Ok(self.output)
     }
 
@@ -795,14 +764,6 @@ impl<W: std::io::Write> ZipBytesWriter<W> {
         self.output.write_all(bytes)?;
         self.offset += bytes.len() as u64;
         Ok(())
-    }
-
-    fn write_u16(&mut self, value: u16) -> Result<(), BatchPackError> {
-        self.write_all(&value.to_le_bytes())
-    }
-
-    fn write_u32(&mut self, value: u32) -> Result<(), BatchPackError> {
-        self.write_all(&value.to_le_bytes())
     }
 }
 
@@ -1260,6 +1221,38 @@ mod tests {
         assert_eq!(error.to_string(), "stream failed");
         let BatchZipError::Pack(BatchPackError::Io(error)) = error else { panic!("unexpected ZIP error") };
         assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
+    }
+
+    #[test]
+    fn zip_coalesces_fixed_headers_without_buffering_payloads() {
+        #[derive(Default)]
+        struct Writes(Vec<usize>);
+        impl std::io::Write for Writes {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.push(bytes.len());
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                panic!("caller owns flushing")
+            }
+        }
+        let batch = BatchOutput::from_entries([BatchEntry::new("a.txt", vec![1; 123])]);
+        let mut writes = Writes::default();
+        batch.write_zip(&mut writes).unwrap();
+        assert_eq!(writes.0, [30, 5, 123, 46, 5, 22]);
+    }
+
+    #[test]
+    fn zip_rejects_the_first_excess_entry_before_writing_it() {
+        let mut writer = ZipBytesWriter::new(std::io::sink(), UTF8_NAMES);
+        for _ in 0..u16::MAX {
+            writer.write_file("x".into(), &[], ZipCompression::Stored).unwrap();
+        }
+        let offset = writer.offset;
+        let result = writer.write_file("y".into(), &[], ZipCompression::Stored);
+        assert!(matches!(result, Err(BatchPackError::TooManyEntries { count: 65536 })));
+        assert_eq!(writer.offset, offset);
+        writer.finish().unwrap();
     }
 
     #[test]

@@ -94,6 +94,21 @@ fn bench_batch_packaging(c: &mut Criterion) {
             });
         }
         group.finish();
+
+        let batch = BatchOutput::from_entries(
+            (0..512).map(|index| BatchEntry::new(format!("code-{index:04}.txt"), vec![index as u8; 128])),
+        );
+        let mut many = c.benchmark_group("batch_zip_many");
+        many.throughput(criterion::Throughput::Elements(batch.len() as u64));
+        many.bench_function("stored", |b| b.iter(|| std::hint::black_box(&batch).to_zip().unwrap()));
+        many.bench_function("stored_to_writer", |b| {
+            b.iter(|| {
+                let mut output = BenchmarkOutput(0);
+                std::hint::black_box(&batch).write_zip(&mut output).unwrap();
+                std::hint::black_box(output.0)
+            })
+        });
+        many.finish();
     }
     #[cfg(not(feature = "std"))]
     let _ = c;
@@ -104,6 +119,21 @@ fn bench_image_rectangles(c: &mut Criterion) {
     {
         use image::{ImageBuffer, Luma, Rgb, Rgba};
         use qrcode_rs::render::Canvas;
+        use qrcode_rs::{EcLevel, QrSymbol, Version};
+
+        let code = QrCode::with_version(b"image", Version::Normal(20), EcLevel::M).unwrap();
+        let side = code.width() as u32 + 2 * code.quiet_zone();
+        let mut group = c.benchmark_group("image_scale");
+        for (width, height) in [(1, 1), (3, 5), (8, 8), (16, 16)] {
+            group.throughput(criterion::Throughput::Elements(u64::from(side * side * width * height)));
+            group.bench_function(format!("rgba_{width}x{height}"), |b| {
+                b.iter(|| std::hint::black_box(&code).render::<Rgba<u8>>().module_dimensions(width, height).build())
+            });
+            group.bench_function(format!("rgb_{width}x{height}"), |b| {
+                b.iter(|| std::hint::black_box(&code).render::<Rgb<u8>>().module_dimensions(width, height).build())
+            });
+        }
+        group.finish();
 
         fn bench_pixel<P>(c: &mut Criterion, name: &str, dark: P, light: P)
         where

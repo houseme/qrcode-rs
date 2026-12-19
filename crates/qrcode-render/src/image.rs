@@ -64,7 +64,14 @@ impl<P: image::Pixel + 'static> Canvas for (P, ImageBuffer<P, Vec<P::Subpixel>>)
         if let Err(error) = Self::validate_dimensions(width, height, &dark_pixel, &light_pixel) {
             panic!("image canvas dimensions are too large: {error}");
         }
-        (dark_pixel, ImageBuffer::from_pixel(width, height, light_pixel))
+        if P::CHANNEL_COUNT != 3 {
+            return (dark_pixel, ImageBuffer::from_pixel(width, height, light_pixel));
+        }
+        // The three-channel rectangle path replicates the first scanline.
+        let mut canvas = (light_pixel, ImageBuffer::new(width, height));
+        canvas.draw_dark_rect(0, 0, width, height);
+        canvas.0 = dark_pixel;
+        canvas
     }
 
     fn draw_dark_pixel(&mut self, x: u32, y: u32) {
@@ -111,6 +118,41 @@ impl<P: image::Pixel + 'static> Canvas for (P, ImageBuffer<P, Vec<P::Subpixel>>)
             for pixel in row.chunks_exact_mut(channel_count) {
                 pixel.copy_from_slice(channels);
             }
+        }
+    }
+
+    fn draw_module_row(&mut self, left: u32, top: u32, row: &[Color], module_width: u32, module_height: u32) {
+        if row.is_empty() || module_width == 0 || module_height == 0 {
+            return;
+        }
+        let (width, height) = self.1.dimensions();
+        assert!(
+            left < width
+                && top < height
+                && module_height <= height - top
+                && row.len() <= ((width - left) / module_width) as usize,
+            "module row exceeds image dimensions"
+        );
+        let channels = usize::from(P::CHANNEL_COUNT);
+        let stride = width as usize * channels;
+        let samples = module_width as usize * channels;
+        let start = left as usize * channels;
+        let end = start + row.len() * samples;
+        let data: &mut [P::Subpixel] = &mut self.1;
+        let band = &mut data[top as usize * stride..(top + module_height) as usize * stride];
+        let (first, remaining) = band.split_at_mut(stride);
+        let line = &mut first[start..end];
+        for (&module, pixels) in row.iter().zip(line.chunks_exact_mut(samples)) {
+            if module == Color::Dark {
+                for pixel in pixels.chunks_exact_mut(channels) {
+                    pixel.copy_from_slice(self.0.channels());
+                }
+            }
+        }
+        // Copy only this tile's span. Neighboring tiles and margins can have
+        // different backgrounds, including different alpha values.
+        for scanline in remaining.chunks_exact_mut(stride) {
+            scanline[start..end].copy_from_slice(line);
         }
     }
 
@@ -770,6 +812,70 @@ mod render_tests {
                     scalar_gradient(&image, &gradient).as_rgba8().unwrap().as_raw(),
                     "{width}x{height}, {start:?} -> {end:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn module_rows_preserve_neighboring_tiles_and_reject_invalid_spans() {
+        let mut canvas = (Luma([0u8]), ImageBuffer::from_pixel(7, 4, Luma([255])));
+        canvas.1[(0, 2)] = Luma([15]);
+        canvas.1[(6, 3)] = Luma([95]);
+        canvas.draw_module_row(2, 1, &[Color::Light, Color::Dark], 2, 3);
+        for y in 1..4 {
+            assert_eq!(canvas.1[(3, y)], Luma([255]));
+            assert_eq!(canvas.1[(4, y)], Luma([0]));
+            assert_eq!(canvas.1[(5, y)], Luma([0]));
+        }
+        assert_eq!(canvas.1[(0, 2)], Luma([15]));
+        assert_eq!(canvas.1[(6, 3)], Luma([95]));
+        for (left, top, width, height) in [(6, 0, 2, 1), (0, 3, 1, 2), (1, 1, u32::MAX, 1)] {
+            let mut invalid = canvas.clone();
+            assert!(
+                std::panic::catch_unwind(move || {
+                    invalid.draw_module_row(left, top, &[Color::Dark], width, height);
+                })
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn scaled_image_matches_independent_pixel_sampling() {
+        let modules = [
+            Color::Dark,
+            Color::Light,
+            Color::Dark,
+            Color::Dark,
+            Color::Dark,
+            Color::Dark,
+            Color::Light,
+            Color::Light,
+            Color::Light,
+        ];
+        for (mw, mh) in [(1, 1), (1, 8), (3, 5), (7, 1), (8, 8), (15, 32)] {
+            for quiet in [0, 2, 4] {
+                let size = 3 + 2 * quiet;
+                let is_dark = |x: u32, y: u32| {
+                    let col = (x / mw).wrapping_sub(quiet);
+                    let row = (y / mh).wrapping_sub(quiet);
+                    col < 3 && row < 3 && modules[(row * 3 + col) as usize] == Color::Dark
+                };
+                let dark = Rgba([10, 20, 30, 45_u8]);
+                let light = Rgba([50, 60, 70, 85_u8]);
+                let rgba = Renderer::new(&modules, 3, quiet)
+                    .dark_color(dark)
+                    .light_color(light)
+                    .module_dimensions(mw, mh)
+                    .build();
+                let expected =
+                    ImageBuffer::from_fn(size * mw, size * mh, |x, y| if is_dark(x, y) { dark } else { light });
+                assert_eq!(rgba, expected);
+                let rgb = Renderer::<Rgb<u16>>::new(&modules, 3, quiet).module_dimensions(mw, mh).build();
+                let expected = ImageBuffer::from_fn(size * mw, size * mh, |x, y| {
+                    Rgb([if is_dark(x, y) { 0 } else { u16::MAX }; 3])
+                });
+                assert_eq!(rgb, expected);
             }
         }
     }

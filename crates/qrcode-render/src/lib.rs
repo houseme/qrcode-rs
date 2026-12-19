@@ -162,6 +162,19 @@ pub trait Canvas: Sized {
         }
     }
 
+    /// Draws one row of modules over an unpainted, uniformly light region.
+    ///
+    /// The row must fit at the given pixel offset and module dimensions.
+    /// The default preserves one rectangle per dark module in source order.
+    /// Raster backends can replicate the first scanline for tall modules.
+    fn draw_module_row(&mut self, left: u32, top: u32, row: &[Color], module_width: u32, module_height: u32) {
+        for (x, &module) in row.iter().enumerate() {
+            if module == Color::Dark {
+                self.draw_dark_rect(left + x as u32 * module_width, top, module_width, module_height);
+            }
+        }
+    }
+
     /// Finalize the canvas to a real image.
     fn into_image(self) -> Self::Image;
 }
@@ -294,7 +307,8 @@ impl<'a, P: Pixel> Renderer<'a, P> {
     {
         let width = source.width();
         let height = source.height();
-        let len = source.modules().len();
+        let modules = source.modules();
+        let len = modules.len();
         let Some(expected_len) = width.checked_mul(height) else {
             return Err(RenderError::InvalidModuleSource { width, height, len });
         };
@@ -304,7 +318,7 @@ impl<'a, P: Pixel> Renderer<'a, P> {
         if width > u32::MAX as usize {
             return Err(RenderError::ModuleSourceTooWide { width });
         }
-        Ok(Self::new(source.modules(), width, quiet_zone))
+        Ok(Self::new(modules, width, quiet_zone))
     }
 
     /// Tries to create a new renderer from a QR symbol.
@@ -450,11 +464,7 @@ impl<'a, P: Pixel> Renderer<'a, P> {
         let mut canvas = P::Canvas::new(real_width, real_height, self.dark_color, self.light_color);
         for (y, row) in self.content.chunks_exact(w as usize).enumerate() {
             let top = (y as u32 + qz) * mh;
-            for (x, &module) in row.iter().enumerate() {
-                if module != Color::Light {
-                    canvas.draw_dark_rect((x as u32 + qz) * mw, top, mw, mh);
-                }
-            }
+            canvas.draw_module_row(qz * mw, top, row, mw, mh);
         }
 
         Ok(canvas.into_image())
@@ -656,6 +666,29 @@ mod tests {
         fn error_correction_level(&self) -> EcLevel {
             EcLevel::M
         }
+    }
+
+    #[test]
+    fn try_from_source_renders_the_exact_slice_it_validates() {
+        struct ChangingSource(core::cell::Cell<bool>);
+        impl ModuleSource for ChangingSource {
+            fn width(&self) -> usize {
+                1
+            }
+            fn height(&self) -> usize {
+                1
+            }
+            fn get(&self, _: usize, _: usize) -> Color {
+                Color::Dark
+            }
+            fn modules(&self) -> &[Color] {
+                if self.0.replace(true) { &[] } else { &[Color::Dark] }
+            }
+        }
+
+        let source = ChangingSource(core::cell::Cell::new(false));
+        let mut renderer = Renderer::<char>::try_from_source(&source, 0).unwrap();
+        assert_eq!(renderer.dark_color('#').try_build().unwrap(), "#");
     }
 
     #[test]

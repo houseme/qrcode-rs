@@ -14,7 +14,7 @@ mod image_commands;
 
 use atomic_output::AtomicOutputFile;
 
-use crate::batch::{BatchEntry, BatchGridOptions, BatchOutput, BatchPackError};
+use crate::batch::{BatchEntry, BatchGridOptions, BatchOutput, BatchPackError, ZipBytesWriter, ZipCompression};
 use crate::{Color, EcLevel, QrCode, QrSymbol, Version};
 use clap::{Parser, Subcommand, ValueEnum};
 use qrcode_render::{Pixel, ansi, colors, unicode};
@@ -402,7 +402,7 @@ fn render_batch_zip(cli: &Cli, quiet_zone: bool) -> Result<usize, Box<dyn Error>
     let Some(output) = &cli.output else {
         return Err("batch mode requires --output <DIR|FILE>".into());
     };
-    let mut archive = ZipStoreWriter::create(Path::new(output))?;
+    let mut archive = create_zip(Path::new(output))?;
 
     let mut written = 0;
     let mut pending = Vec::with_capacity(if cli.parallel { ZIP_PARALLEL_CHUNK_SIZE } else { 0 });
@@ -414,7 +414,7 @@ fn render_batch_zip(cli: &Cli, quiet_zone: bool) -> Result<usize, Box<dyn Error>
             }
         } else {
             let bytes = render_one(&text, cli, quiet_zone)?;
-            archive.write_file(&batch_file_name(written, cli.format), &bytes)?;
+            archive.write_file(Cow::Owned(batch_file_name(written, cli.format)), &bytes, ZipCompression::Stored)?;
             written += 1;
         }
         Ok(())
@@ -427,14 +427,17 @@ fn render_batch_zip(cli: &Cli, quiet_zone: bool) -> Result<usize, Box<dyn Error>
     if written == 0 {
         return Err("no non-empty input records found".into());
     }
-    archive.finish().map_err(|error| path_error("finish ZIP output", Path::new(output), error))?;
+    archive
+        .finish()
+        .and_then(|output| Ok(output.finish()?))
+        .map_err(|error| path_error("finish ZIP output", Path::new(output), error))?;
     eprintln!("wrote {output}");
     Ok(written)
 }
 
 fn write_parallel_zip_chunk(
     pending: &mut Vec<String>,
-    archive: &mut ZipStoreWriter,
+    archive: &mut ZipBytesWriter<'static, AtomicOutputFile>,
     written: &mut usize,
     cli: &Cli,
     quiet_zone: bool,
@@ -445,7 +448,7 @@ fn write_parallel_zip_chunk(
     let rendered = render_many_parallel(pending, cli, quiet_zone);
     pending.clear();
     for bytes in rendered? {
-        archive.write_file(&batch_file_name(*written, cli.format), &bytes)?;
+        archive.write_file(Cow::Owned(batch_file_name(*written, cli.format)), &bytes, ZipCompression::Stored)?;
         *written += 1;
     }
     Ok(())
@@ -996,120 +999,16 @@ fn ext_for(format: Format) -> &'static str {
     }
 }
 
-struct ZipStoreWriter {
-    output: AtomicOutputFile,
-    offset: u64,
-    entries: Vec<ZipEntry>,
-}
-
-struct ZipEntry {
-    name: String,
-    crc32: u32,
-    size: u32,
-    local_header_offset: u32,
-}
-
-impl ZipStoreWriter {
-    fn create(path: &Path) -> Result<Self, Box<dyn Error>> {
-        let output = AtomicOutputFile::create(path).map_err(|error| path_error("create ZIP output", path, error))?;
-        Ok(Self { output, offset: 0, entries: Vec::new() })
-    }
-
-    fn write_file(&mut self, name: &str, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
-        let name_bytes = name.as_bytes();
-        let name_len = u16::try_from(name_bytes.len()).map_err(|_| "ZIP entry name is too long")?;
-        let size = u32::try_from(bytes.len()).map_err(|_| "ZIP entry is larger than 4 GiB")?;
-        let local_header_offset = u32::try_from(self.offset).map_err(|_| "ZIP archive is larger than 4 GiB")?;
-        let crc32 = crc32(bytes);
-
-        self.write_u32(0x0403_4b50)?;
-        self.write_u16(20)?;
-        self.write_u16(0)?;
-        self.write_u16(0)?;
-        self.write_u16(0)?;
-        self.write_u16(0)?;
-        self.write_u32(crc32)?;
-        self.write_u32(size)?;
-        self.write_u32(size)?;
-        self.write_u16(name_len)?;
-        self.write_u16(0)?;
-        self.write_all(name_bytes)?;
-        self.write_all(bytes)?;
-        self.entries.push(ZipEntry { name: name.to_owned(), crc32, size, local_header_offset });
-        Ok(())
-    }
-
-    fn finish(mut self) -> Result<(), Box<dyn Error>> {
-        let central_dir_offset = u32::try_from(self.offset).map_err(|_| "ZIP archive is larger than 4 GiB")?;
-        let entry_count = u16::try_from(self.entries.len()).map_err(|_| "ZIP archive has more than 65535 entries")?;
-
-        for index in 0..self.entries.len() {
-            let name = self.entries[index].name.clone();
-            let name_bytes = name.as_bytes();
-            let name_len = u16::try_from(name_bytes.len()).map_err(|_| "ZIP entry name is too long")?;
-            let crc32 = self.entries[index].crc32;
-            let size = self.entries[index].size;
-            let local_header_offset = self.entries[index].local_header_offset;
-
-            self.write_u32(0x0201_4b50)?;
-            self.write_u16(20)?;
-            self.write_u16(20)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u32(crc32)?;
-            self.write_u32(size)?;
-            self.write_u32(size)?;
-            self.write_u16(name_len)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u16(0)?;
-            self.write_u32(0)?;
-            self.write_u32(local_header_offset)?;
-            self.write_all(name_bytes)?;
-        }
-
-        let central_dir_size = self
-            .offset
-            .checked_sub(u64::from(central_dir_offset))
-            .and_then(|size| u32::try_from(size).ok())
-            .ok_or("ZIP central directory is larger than 4 GiB")?;
-        self.write_u32(0x0605_4b50)?;
-        self.write_u16(0)?;
-        self.write_u16(0)?;
-        self.write_u16(entry_count)?;
-        self.write_u16(entry_count)?;
-        self.write_u32(central_dir_size)?;
-        self.write_u32(central_dir_offset)?;
-        self.write_u16(0)?;
-        self.output.finish()?;
-        Ok(())
-    }
-
-    fn write_all(&mut self, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
-        self.output.write_all(bytes)?;
-        self.offset += bytes.len() as u64;
-        Ok(())
-    }
-
-    fn write_u16(&mut self, value: u16) -> Result<(), Box<dyn Error>> {
-        self.write_all(&value.to_le_bytes())
-    }
-
-    fn write_u32(&mut self, value: u32) -> Result<(), Box<dyn Error>> {
-        self.write_all(&value.to_le_bytes())
-    }
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    crate::batch::zip_crc32(bytes)
+fn create_zip(path: &Path) -> Result<ZipBytesWriter<'static, AtomicOutputFile>, Box<dyn Error>> {
+    let output = AtomicOutputFile::create(path).map_err(|error| path_error("create ZIP output", path, error))?;
+    // The CLI generates ASCII file names and historically uses zero flags.
+    Ok(ZipBytesWriter::new(output, 0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::batch::zip_crc32 as crc32;
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1436,6 +1335,11 @@ mod tests {
         assert_eq!(render_batch(&cli, true).unwrap(), 2);
         let archive = fs::read(&output).unwrap();
         assert!(archive.starts_with(b"PK\x03\x04"));
+        let end = &archive[archive.len() - 22..];
+        let central = u32::from_le_bytes(end[16..20].try_into().unwrap()) as usize;
+        assert_eq!(&archive[6..10], &[0; 4], "ASCII names, Stored compression");
+        assert_eq!(&archive[central..central + 4], b"PK\x01\x02");
+        assert_eq!(&archive[central + 8..central + 12], &[0; 4]);
         assert!(archive.windows(b"qr-0001.svg".len()).any(|window| window == b"qr-0001.svg"));
         assert!(archive.windows(b"qr-0002.svg".len()).any(|window| window == b"qr-0002.svg"));
 
@@ -1467,9 +1371,10 @@ mod tests {
         fs::write(&output, b"original archive").unwrap();
         let temporary;
         {
-            let mut archive = ZipStoreWriter::create(&output).unwrap();
-            temporary = archive.output.temporary_path().to_path_buf();
-            archive.write_file("qr.txt", b"partially rendered").unwrap();
+            let file = AtomicOutputFile::create(&output).unwrap();
+            temporary = file.temporary_path().to_path_buf();
+            let mut archive = ZipBytesWriter::new(file, 0);
+            archive.write_file("qr.txt".into(), b"partially rendered", ZipCompression::Stored).unwrap();
             assert_eq!(temporary.parent(), output.parent());
             assert_eq!(fs::read(&output).unwrap(), b"original archive");
         }
@@ -1481,11 +1386,12 @@ mod tests {
     #[test]
     fn zip_rename_failure_cleans_up_temporary_file() {
         let output = temporary_path("zip-rename-failure");
-        let mut archive = ZipStoreWriter::create(&output).unwrap();
-        let temporary = archive.output.temporary_path().to_path_buf();
-        archive.write_file("qr.txt", b"payload").unwrap();
+        let file = AtomicOutputFile::create(&output).unwrap();
+        let temporary = file.temporary_path().to_path_buf();
+        let mut archive = ZipBytesWriter::new(file, 0);
+        archive.write_file("qr.txt".into(), b"payload", ZipCompression::Stored).unwrap();
         fs::create_dir(&output).unwrap();
-        assert!(archive.finish().is_err());
+        assert!(archive.finish().unwrap().finish().is_err());
         assert!(!temporary.exists());
         assert!(output.is_dir());
         fs::remove_dir(output).unwrap();

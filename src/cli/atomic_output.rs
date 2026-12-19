@@ -84,30 +84,17 @@ impl AtomicOutputFile {
         Err(io::Error::new(io::ErrorKind::AlreadyExists, "could not create a temporary output file"))
     }
 
-    pub(super) fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+    fn writer(&mut self) -> io::Result<&mut BufWriter<File>> {
         if self.write_failed {
             return Err(io::Error::other("an earlier output write failed"));
         }
-        let result = self
-            .file
-            .as_mut()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "output file is already closed"))?
-            .write_all(bytes);
-        self.write_failed = result.is_err();
-        result
+        self.file.as_mut().ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "output file is already closed"))
     }
 
     pub(super) fn finish(mut self) -> io::Result<()> {
-        if self.write_failed {
-            return Err(io::Error::other("an earlier output write failed"));
-        }
-        let mut file = self
-            .file
-            .take()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "output file is already closed"))?;
-        file.flush()?;
+        self.flush()?;
         // Close the handle before rename and cleanup, including on Windows.
-        drop(file);
+        drop(self.file.take());
         fs::rename(&self.temporary_path, &self.output_path)?;
         self.committed = true;
         Ok(())
@@ -116,6 +103,25 @@ impl AtomicOutputFile {
     #[cfg(test)]
     pub(super) fn temporary_path(&self) -> &Path {
         &self.temporary_path
+    }
+}
+
+impl Write for AtomicOutputFile {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let result = self.writer()?.write(bytes);
+        // write_all retries interruptions. A failed or stalled write must
+        // prevent a later finish from publishing a partial file.
+        self.write_failed = match &result {
+            Ok(n) => *n == 0 && !bytes.is_empty(),
+            Err(error) => error.kind() != io::ErrorKind::Interrupted,
+        };
+        result
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let result = self.writer()?.flush();
+        self.write_failed = result.is_err();
+        result
     }
 }
 

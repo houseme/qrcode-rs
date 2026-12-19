@@ -2148,7 +2148,8 @@ impl<'a> BatchRender<'a> {
         self
     }
 
-    /// Sets the minimum zero-padded index width.
+    /// Sets the minimum zero-padded index width. The formatter accepts
+    /// widths up to 65,535. Larger widths fail in [`Self::try_build`].
     #[must_use]
     pub const fn index_width(mut self, index_width: usize) -> Self {
         self.index_width = index_width;
@@ -2177,20 +2178,13 @@ impl<'a> BatchRender<'a> {
     }
 
     /// Render every code in order.
+    ///
+    /// # Panics
+    ///
+    /// Panics on any error from [`Self::try_build`].
     #[must_use]
     pub fn build<P: Pixel>(&self) -> Vec<BatchRendered<P::Image>> {
-        self.codes
-            .iter()
-            .enumerate()
-            .map(|(offset, code)| {
-                let mut renderer = code.render::<P>();
-                renderer.quiet_zone(self.quiet_zone);
-                if let Some((width, height)) = self.module_dimensions {
-                    renderer.module_dimensions(width, height);
-                }
-                BatchRendered::new(self.name_for(offset), renderer.build())
-            })
-            .collect()
+        self.try_build::<P>().unwrap_or_else(|err| panic!("{err}"))
     }
 
     /// Tries to render every code in order with the same names and settings as
@@ -2203,8 +2197,8 @@ impl<'a> BatchRender<'a> {
     ///
     /// Returns the first [`RenderError`](render::RenderError) in code
     /// order when a symbol has an invalid module grid, its configured geometry
-    /// overflows, or the pixel backend rejects its output budget. Geometry and
-    /// backend limits are checked before constructing that symbol's canvas.
+    /// overflows, its index width exceeds 65,535, or the pixel backend rejects
+    /// its output budget. Limits are checked before constructing the canvas.
     ///
     /// # Examples
     ///
@@ -2222,6 +2216,9 @@ impl<'a> BatchRender<'a> {
             .enumerate()
             .map(|(offset, code)| {
                 let mut renderer = Renderer::<P>::try_from_symbol(code)?;
+                if self.index_width > usize::from(u16::MAX) {
+                    return Err(render::RenderError::OutputTooLarge);
+                }
                 renderer.quiet_zone(self.quiet_zone);
                 if let Some((width, height)) = self.module_dimensions {
                     renderer.module_dimensions(width, height);
@@ -2287,6 +2284,13 @@ mod batch_render_fallible_tests {
             let batch = BatchRender::new(&codes).module_dimensions(size, size);
             assert_eq!(batch.try_build::<char>(), Err(RenderError::OutputTooLarge));
         }
+    }
+
+    #[test]
+    fn fallible_batch_rejects_an_unrepresentable_index_width() {
+        let codes = [QrCode::new(b"alpha").unwrap()];
+        let batch = BatchRender::new(&codes).index_width(usize::from(u16::MAX) + 1);
+        assert!(matches!(batch.try_build::<char>(), Err(RenderError::OutputTooLarge)));
     }
 
     #[test]

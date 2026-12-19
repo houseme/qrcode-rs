@@ -1,7 +1,7 @@
 //! Image rendering support for `qrcode-rs`.
 //!
 //! This crate is the format-specific home for the image backend. The actual
-//! renderer implementation is shared with [`qrcode-render`] and re-exported
+//! renderer implementation is shared with [`qrcode-render`](qrcode_render) and re-exported
 //! here so applications can depend on a narrow, image-focused crate without
 //! changing the renderer API.
 //!
