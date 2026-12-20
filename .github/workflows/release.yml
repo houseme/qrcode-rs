@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/Build.yml
+
+  release_dependency_policy:
+    name: Release dependency policy
+    uses: ./.github/workflows/security.yml
+
+  publish_on_crates_io:
+    name: Publish on crates.io
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment: release
+    outputs:
+      version: ${{ steps.release_version.outputs.version }}
+    needs: [build, release_dependency_policy]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Verify release tag and workspace version
+        id: release_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '[.packages[].version] | unique | if length == 1 then .[0] else error("workspace versions disagree") end')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Release tag does not match workspace version $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Each pass authenticates after any backoff. Only a 429 or a nearly
+      # expired token schedules another pass. Other failures stop the job.
+      - name: Publish workspace crates (pass 1/6)
+        id: pass1
+        uses: ./.github/actions/publish-crates
+      - name: Publish workspace crates (pass 2/6)
+        id: pass2
+        if: steps.pass1.outputs.retry == 'true'
+        uses: ./.github/actions/publish-crates
+      - name: Publish workspace crates (pass 3/6)
+        id: pass3
+        if: steps.pass2.outputs.retry == 'true'
+        uses: ./.github/actions/publish-crates
+      - name: Publish workspace crates (pass 4/6)
+        id: pass4
+        if: steps.pass3.outputs.retry == 'true'
+        uses: ./.github/actions/publish-crates
+      - name: Publish workspace crates (pass 5/6)
+        id: pass5
+        if: steps.pass4.outputs.retry == 'true'
+        uses: ./.github/actions/publish-crates
+      - name: Publish workspace crates (pass 6/6)
+        id: pass6
+        if: steps.pass5.outputs.retry == 'true'
+        uses: ./.github/actions/publish-crates
+      - name: Check publication completed
+        if: steps.pass6.outputs.retry == 'true'
+        run: |
+          echo "Publish attempts exhausted. Re-run failed jobs to resume." >&2
+          exit 1
+
+  release_assets:
+    name: Release assets
+    needs: publish_on_crates_io
+    uses: ./.github/workflows/release-supply-chain.yml
+    with:
+      version: ${{ needs.publish_on_crates_io.outputs.version }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write

@@ -215,8 +215,9 @@ Releases follow [SemVer](https://semver.org). The flow:
    requirements aligned. Archives built from a dirty tree are for local
    verification only.
 
-6. When ready to publish, push the matching `vX.Y.Z` tag on the verified
-   commit. The [Build workflow](.github/workflows/Build.yml) checks that
+6. Configure [Trusted Publishing](#trusted-publishing) before pushing
+   the matching `vX.Y.Z` tag on the verified commit. The
+   [Release workflow](.github/workflows/release.yml) checks that
    the tag matches every workspace member and runs the release checks.
    It publishes the split crates, including `qrcode-image`, in dependency
    order and waits for each version to reach the index before continuing.
@@ -225,6 +226,32 @@ Releases follow [SemVer](https://semver.org). The flow:
    `qrencodes` binary from `qrcode-cli`.
 7. Verify the published versions and the [signed release assets](.github/workflows/release-supply-chain.yml)
    using the [verification instructions](README.md#supply-chain-verification).
+
+### Trusted Publishing
+
+Create a GitHub environment named `release` in `houseme/qrcode-rs`. Restrict
+deployments to version tags and configure reviewer approval as appropriate.
+In each crate's **Settings → Trusted Publishing** on crates.io, add GitHub
+as the publisher with these exact values.
+
+| Field | Value |
+| --- | --- |
+| Repository owner | `houseme` |
+| Repository name | `qrcode-rs` |
+| Workflow filename | `release.yml` |
+| Environment | `release` |
+
+Configure all 11 crates listed in the [publish script](.github/actions/publish-crates/publish.sh).
+The [crates.io guide](https://crates.io/docs/trusted-publishing) explains the
+initial publication requirement for new crates. The workflow exchanges GitHub
+OIDC credentials for a temporary token and has no long-lived token fallback.
+After the first successful trusted release, retire the old `CRATES_IO_TOKEN`
+secret and revoke its token if no other workflow uses it.
+
+Publication resumes at the first missing version. Each of up to six passes
+gets a fresh token. A rate limit delays the next pass by 15 minutes.
+If the job fails, fix the underlying issue and re-run failed jobs on the
+same tag. Already indexed versions are skipped.
 
 ## Roadmap & local docs
 

@@ -1,0 +1,25 @@
+name: Publish workspace crates
+description: Publish missing crates in dependency order with a fresh crates.io token
+outputs:
+  retry:
+    description: Whether the caller needs to start another authenticated pass
+    value: ${{ steps.publish.outputs.retry }}
+runs:
+  using: composite
+  steps:
+    - name: Wait out the crates.io rate limit before obtaining a token
+      if: env.PUBLISH_RATE_LIMITED == 'true'
+      shell: bash
+      run: |
+        sleep 900
+        echo "PUBLISH_RATE_LIMITED=false" >> "$GITHUB_ENV"
+    - name: Authenticate with crates.io
+      id: auth
+      uses: rust-lang/crates-io-auth-action@v1
+    - name: Publish missing versions
+      id: publish
+      shell: bash
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        PUBLISH_COOLDOWN_SECONDS: "60"
+      run: bash "$GITHUB_ACTION_PATH/publish.sh"
