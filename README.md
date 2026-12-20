@@ -470,7 +470,7 @@ cosign verify-blob release-artifact \
 GitHub provenance attestations for crate assets can be verified with:
 
 ```sh
-gh attestation verify qrcode-rs-2.2.4.crate --repo houseme/qrcode-rs
+gh attestation verify qrcode-rs-2.3.0.crate --repo houseme/qrcode-rs
 ```
 
 ## Security

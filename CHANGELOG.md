@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-20
+
+### Added
+
+- Add the standalone `qrink` command alongside `qrencodes`. Both support
+  exact byte input from a file or pipe, automatic Micro QR selection for
+  text and batches, and JSON output for symbol metadata.
+- Include both binaries in the Linux release archive and support publishing
+  `qrink` after its initial crates.io setup.
+
+### Changed
+
+- Publish tagged releases through `release.yml` with crates.io Trusted
+  Publishing. Resume from indexed versions after rate limits and wait
+  60 seconds between successful uploads.
+- Bound single-symbol stdin reads while retaining text line-ending handling.
+
 ## [2.2.4] - 2026-12-20
 
 ### Changed
