@@ -6,8 +6,8 @@ conventions used in this repository.
 
 ## Getting started
 
-- **Rust toolchain**: stable **1.85 or newer** (the crate uses edition 2024;
-  declared via `rust-version` in `Cargo.toml`).
+- Use stable Rust with the checked-in lockfile. The workspace uses edition
+  2024 and does not declare a minimum Rust version.
 - **Build & test**:
 
   ```bash
@@ -187,45 +187,44 @@ correctness independently of machine speed.
 
 Releases follow [SemVer](https://semver.org). The flow:
 
-1. Update `version` in `Cargo.toml`.
-   For a major workspace release, keep `qrcode-rs` and all publishable split
-   crates on the same version and update every path dependency version
-   constraint.
+1. Update `[workspace.package].version` and the version of every internal
+   path dependency in `Cargo.toml`. Refresh both lockfiles and check that
+   only the intended packages changed.
+
+   ```bash
+   cargo update --workspace --offline
+   cargo update --workspace --offline --manifest-path fuzz/Cargo.toml
+   ```
+
 2. Add a `## [X.Y.Z]` section to `CHANGELOG.md` (group by Added / Changed /
    Fixed / Notes, list deferrals explicitly).
 3. Update crate READMEs and the root README when a published crate boundary,
    feature flag, or install snippet changes.
 4. Tick the relevant roadmap checklist (`docs/roadmap/v*.md`) and update
    `docs/roadmap.md` (current version + status).
-5. Verify the quality bar, then check package file lists:
+5. Verify the quality bar, inspect package contents and build the archives.
 
    ```bash
-   cargo package --workspace --allow-dirty --no-verify --list
+   cargo package --workspace --locked --allow-dirty --no-verify --list
+   cargo package --workspace --locked --allow-dirty --registry crates-io
    ```
 
-   A full `cargo package --workspace` before anything has been published will
-   fail for crates that depend on newly split workspace crates, because Cargo
-   resolves publishable path dependencies through the registry. Use the file-list
-   check before publishing, then publish in dependency order.
+   Cargo can verify workspace crates together before publication. If a
+   registry mirror cannot resolve the new internal versions, rerun the
+   package check without source replacement. Keep the internal version
+   requirements aligned. Archives built from a dirty tree are for local
+   verification only.
 
-6. Publish split crates before the facade, skip workspace-local crates such as
-   `qrcode-compat`, and wait for each version to appear in the crates.io index
-   before publishing crates that depend on it:
-
-   ```bash
-   version=2.1.0
-   for crate in \
-     qrcode-core qrcode-render qrcode-parse qrcode-decode \
-     qrcode-svg qrcode-eps qrcode-pic qrcode-html qrcode-pdf qrcode-rs
-   do
-     cargo publish --registry crates-io --package "$crate"
-     until cargo info "${crate}@${version}" --registry crates-io >/dev/null 2>&1
-     do
-       sleep 10
-     done
-     sleep 300
-   done
-   ```
+6. When ready to publish, push the matching `vX.Y.Z` tag on the verified
+   commit. The [Build workflow](.github/workflows/Build.yml) checks that
+   the tag matches every workspace member and runs the release checks.
+   It publishes the split crates, including `qrcode-image`, in dependency
+   order and waits for each version to reach the index before continuing.
+   It publishes `qrcode-rs` last. The crates.io publish list excludes
+   `qrcode-compat` and `qrcode-cli`. The release workflow builds the
+   `qrencodes` binary from `qrcode-cli`.
+7. Verify the published versions and the [signed release assets](.github/workflows/release-supply-chain.yml)
+   using the [verification instructions](README.md#supply-chain-verification).
 
 ## Roadmap & local docs
 

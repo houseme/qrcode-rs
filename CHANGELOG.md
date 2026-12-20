@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-12-20
+
 ### Changed
 
 - Score normal QR runs and finder patterns in groups of up to 64 lines
@@ -9,8 +11,9 @@
   directly into the output buffers.
 - Skip impossible version tiers and select the version before writing
   forced-mode and GS1 payloads. Bound Structured Append work per symbol.
-- Replicate scanlines for scaled images and PNG contact sheets. Custom
-  canvases retain the default per-module drawing order.
+- Replicate scanlines for scaled images and PNG contact sheets. The new
+  `Canvas::draw_module_row` method defaults to drawing one rectangle per
+  dark module, preserving the drawing order for existing custom canvases.
 - Share ZIP header writing between the CLI and batch API. Preserve their
   respective file-name flags and reject excess entries before writing them.
 
@@ -30,6 +33,17 @@
 - Add scalar score comparisons across all normal versions, boundary and
   output regressions, configurable concurrent load tests and Criterion
   coverage for encoding, image scaling, ZIP batches and grayscale decoding.
+
+### Maintenance
+
+- Limit the test image codecs to PNG and JPEG, removing the unused AVIF
+  dependency chain that pulled in the unmaintained `paste` crate
+  ([RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436)).
+  The supported runtime formats are unchanged.
+- Update `serde` to 1.0.230 and `tokio` to 1.54.2. Refresh the workspace
+  and fuzz lockfiles and record the corresponding dependency audits.
+- Update the optional `zlib-rs` backend from 0.6.8 to 0.6.10 in the
+  workspace lockfile.
 
 ## [2.2.3] - 2026-12-08
 

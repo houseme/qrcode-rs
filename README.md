@@ -29,9 +29,8 @@ It is designed to cover the common cases well out of the box while still exposin
 
 ## Installation
 
-CI checks the complete workspace with Rust 1.88 and locked dependencies. The
-crate manifests omit explicit `rust-version` declarations; removing those
-declarations does not lower the compiler requirements of the code or dependencies.
+CI checks the complete workspace with stable Rust and locked dependencies.
+The crate manifests do not declare a minimum Rust version.
 
 Use the default feature set if you want the most common renderers enabled:
 
@@ -452,7 +451,7 @@ cosign verify-blob release-artifact \
 GitHub provenance attestations for crate assets can be verified with:
 
 ```sh
-gh attestation verify qrcode-rs-2.2.3.crate --repo houseme/qrcode-rs
+gh attestation verify qrcode-rs-2.2.4.crate --repo houseme/qrcode-rs
 ```
 
 ## Security
