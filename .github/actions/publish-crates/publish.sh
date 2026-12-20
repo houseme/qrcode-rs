@@ -7,6 +7,10 @@ crates=(
   qrcode-core qrcode-render qrcode-image qrcode-parse qrcode-decode
   qrcode-svg qrcode-eps qrcode-pic qrcode-html qrcode-pdf qrcode-rs
 )
+# Enable after the first manual publication and Trusted Publishing setup.
+if [[ ${PUBLISH_QRINK:-false} == true ]]; then
+  crates+=(qrink)
+fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
@@ -50,7 +54,7 @@ for crate in "${crates[@]}"; do
     fi
     sleep 10
   done
-  if [[ "$crate" != qrcode-rs ]]; then
+  if [[ "$crate" != "${crates[${#crates[@]}-1]}" ]]; then
     sleep "$PUBLISH_COOLDOWN_SECONDS"
   fi
 done

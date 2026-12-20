@@ -50,6 +50,9 @@ jobs:
             qrcode-pdf
             qrcode-rs
           )
+          if [[ "$PUBLISH_QRINK" == true ]]; then
+            crates+=(qrink)
+          fi
 
           wait_for_crate() {
             local crate="$1"
@@ -74,6 +77,7 @@ jobs:
           done
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          PUBLISH_QRINK: ${{ vars.PUBLISH_QRINK }}
 
       - name: Package publishable crates
         shell: bash
@@ -101,9 +105,9 @@ jobs:
 
       - name: Build auditable CLI binary
         run: |
-          cargo auditable build --locked --release -p qrcode-cli
+          cargo auditable build --locked --release -p qrcode-cli -p qrink
           tar -czf "dist/qrcode-rs-${GITHUB_REF_NAME}-cli-linux-x86_64.tar.gz" \
-            -C target/release qrencodes
+            -C target/release qrencodes qrink
 
       - name: Sign release artifacts with Sigstore
         shell: bash

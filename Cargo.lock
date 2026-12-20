@@ -827,6 +827,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrink"
+version = "2.2.4"
+dependencies = [
+ "qrcode-rs",
+]
+
+[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

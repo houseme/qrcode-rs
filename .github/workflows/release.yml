@@ -26,6 +26,8 @@ jobs:
       contents: read
       id-token: write
     environment: release
+    env:
+      PUBLISH_QRINK: ${{ vars.PUBLISH_QRINK }}
     outputs:
       version: ${{ steps.release_version.outputs.version }}
     needs: [build, release_dependency_policy]

@@ -43,6 +43,9 @@ audit-as-crates-io = false
 [policy.qrcode-svg]
 audit-as-crates-io = false
 
+[policy.qrink]
+audit-as-crates-io = false
+
 [[exemptions.adler2]]
 version = "2.0.1"
 criteria = "safe-to-deploy"

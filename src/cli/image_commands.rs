@@ -256,9 +256,18 @@ fn require_symbols(symbols: &[FoundSymbol], failures: &[CandidateFailure]) -> Re
 }
 
 #[derive(Serialize)]
-struct JsonVersion {
+pub(super) struct JsonVersion {
     kind: &'static str,
     number: i16,
+}
+
+impl From<Version> for JsonVersion {
+    fn from(version: Version) -> Self {
+        match version {
+            Version::Normal(number) => Self { kind: "normal", number },
+            Version::Micro(number) => Self { kind: "micro", number },
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -333,18 +342,19 @@ impl Write for LimitedBuffer {
     }
 }
 
-fn symbol_json(found: &FoundSymbol) -> JsonSymbol<'_> {
-    let decoded = found.symbol.decoded();
-    let version = match decoded.version() {
-        Version::Normal(number) => JsonVersion { kind: "normal", number },
-        Version::Micro(number) => JsonVersion { kind: "micro", number },
-    };
-    let ec_level = match decoded.ec_level() {
+pub(super) fn ec_name(level: EcLevel) -> &'static str {
+    match level {
         EcLevel::L => "L",
         EcLevel::M => "M",
         EcLevel::Q => "Q",
         EcLevel::H => "H",
-    };
+    }
+}
+
+fn symbol_json(found: &FoundSymbol) -> JsonSymbol<'_> {
+    let decoded = found.symbol.decoded();
+    let version = decoded.version().into();
+    let ec_level = ec_name(decoded.ec_level());
     let structured_append = found.symbol.structured_append().map(|header| JsonHeader {
         position: header.position(),
         total: header.total(),

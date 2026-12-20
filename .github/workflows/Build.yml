@@ -126,6 +126,11 @@ jobs:
           cargo test -p qrcode-pdf
           cargo test -p qrcode-cli
           cargo run -p qrcode-cli -- --help
+      - name: Verify standalone qrink installation
+        run: |
+          cargo install --locked --path crates/qrink --root "$RUNNER_TEMP/qrink"
+          "$RUNNER_TEMP/qrink/bin/qrink" --version
+          "$RUNNER_TEMP/qrink/bin/qrink" --micro -e L -f json 12345
       - name: Run property and differential tests
         run: |
           cargo test --test property --all-features

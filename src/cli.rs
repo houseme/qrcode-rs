@@ -1,4 +1,4 @@
-//! `qrencodes` — command-line QR code generator.
+//! Shared command line for `qrink` and `qrencodes`.
 
 use std::borrow::Cow;
 use std::error::Error;
@@ -25,11 +25,25 @@ const MAX_PNG_SIDE: u64 = 65_535;
 const MAX_PNG_PIXELS: u64 = 268_435_456;
 const ZIP_PARALLEL_CHUNK_SIZE: usize = 64;
 
+fn cli_name() -> &'static str {
+    if std::env::args_os().next().is_some_and(|arg| Path::new(&arg).file_stem() == Some("qrink".as_ref())) {
+        "qrink"
+    } else {
+        "qrencodes"
+    }
+}
+
 #[derive(Parser)]
-#[command(name = "qrencodes", version, about = "Generate QR codes in various output formats")]
+#[command(name = cli_name(), version, about = "Generate, inspect, decode and validate QR codes")]
 struct Cli {
     /// Text to encode. If omitted, reads from stdin (when piped or redirected).
     text: Option<String>,
+    /// Encode exact bytes from FILE or stdin (-), including trailing newlines.
+    #[arg(short, long, value_name = "FILE", conflicts_with_all = ["text", "batch"])]
+    input: Option<PathBuf>,
+    /// Choose the smallest Micro QR version for text or batch records.
+    #[arg(long, conflicts_with_all = ["qr_version", "input"])]
+    micro: bool,
     /// Write output to `<FILE>` instead of stdout ("-" means stdout).
     #[arg(short, long, value_name = "FILE")]
     output: Option<String>,
@@ -88,6 +102,8 @@ struct Cli {
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, ValueEnum)]
 enum Format {
+    /// Symbol metadata without the input payload or module matrix.
+    Json,
     String,
     Unicode,
     Ansi,
@@ -230,6 +246,9 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     }
     if let Some(command) = &cli.command {
         let name = command.name();
+        if cli.input.is_some() || cli.micro {
+            return Err(format!("--input and --micro are encoding options and cannot be used with {name}").into());
+        }
         if cli.text.is_some() {
             return Err(format!("TEXT cannot be used together with {name}").into());
         }
@@ -262,8 +281,11 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             return Err("no non-empty input records found".into());
         }
     } else {
-        let text = read_single_input(&cli)?;
-        let bytes = render_one(&text, &cli, quiet_zone)?;
+        let data = match &cli.input {
+            Some(path) => read_binary_input(path)?,
+            None => read_single_input(&cli)?.into_bytes(),
+        };
+        let bytes = render_one(&data, &cli, quiet_zone)?;
         write_output(&cli, &bytes, 0, false)?;
     }
     Ok(())
@@ -286,6 +308,26 @@ fn run_command(command: &Command) -> Result<(), Box<dyn Error>> {
             )
         }
     }
+}
+
+fn read_binary_input(path: &Path) -> Result<Vec<u8>, Box<dyn Error>> {
+    let mut data = Vec::new();
+    // V40-L holds at most 2,953 bytes. Read one more to detect overflow.
+    const MAX_BYTES: usize = 2953;
+    let mut read = |reader: &mut dyn Read| reader.take(MAX_BYTES as u64 + 1).read_to_end(&mut data);
+    if path == Path::new("-") {
+        if std::io::stdin().is_terminal() {
+            return Err("--input - requires piped data via stdin".into());
+        }
+        read(&mut std::io::stdin().lock())?;
+    } else {
+        let mut file = File::open(path).map_err(|e| path_error("open binary input", path, e))?;
+        read(&mut file).map_err(|e| path_error("read binary input", path, e))?;
+    }
+    if data.len() > MAX_BYTES {
+        return Err(crate::QrError::DataTooLong.into());
+    }
+    Ok(data)
 }
 
 fn read_single_input(cli: &Cli) -> Result<String, Box<dyn Error>> {
@@ -368,12 +410,19 @@ fn render_batch_grid(cli: &Cli, quiet_zone: bool) -> Result<usize, Box<dyn Error
     Ok(count)
 }
 
-fn encode_grid_symbol(text: &str, cli: &Cli, quiet_zone: bool) -> Result<QrCode, Box<dyn Error>> {
-    let mut builder = QrCode::builder(text.as_bytes()).ec_level(cli.ec_level);
+fn encode_symbol(data: &[u8], cli: &Cli) -> crate::QrResult<QrCode> {
+    let mut builder = QrCode::builder(data).ec_level(cli.ec_level).micro(cli.micro);
+    if cli.input.is_some() {
+        builder = builder.force_mode(crate::Mode::Byte);
+    }
     if let Some(version) = cli.qr_version {
         builder = builder.version(version);
     }
-    let code = builder.build()?;
+    builder.build()
+}
+
+fn encode_grid_symbol(text: &str, cli: &Cli, quiet_zone: bool) -> Result<QrCode, Box<dyn Error>> {
+    let code = encode_symbol(text.as_bytes(), cli)?;
     validate_png_size(&code, cli.size, quiet_zone)?;
     Ok(code)
 }
@@ -514,8 +563,14 @@ fn for_each_batch_payload(
 }
 
 fn read_stdin() -> Result<String, Box<dyn Error>> {
-    let mut buf = String::new();
-    std::io::stdin().lock().read_to_string(&mut buf)?;
+    // Allow one final CRLF and read one extra byte to detect overflow.
+    let limit = qrcode_core::DEFAULT_MAX_DATA_LENGTH + 2;
+    let mut bytes = Vec::new();
+    std::io::stdin().lock().take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > limit {
+        return Err(crate::QrError::DataTooLong.into());
+    }
+    let mut buf = String::from_utf8(bytes)?;
     trim_line_end(&mut buf);
     Ok(buf)
 }
@@ -793,18 +848,37 @@ fn validate_image(path: &Path, expect: Option<&str>, print_payload: bool) -> Res
     image_commands::validate_image(path, expect, print_payload)
 }
 
-fn render_one(text: &str, cli: &Cli, quiet_zone: bool) -> Result<Vec<u8>, Box<dyn Error>> {
-    let mut builder = QrCode::builder(text.as_bytes()).ec_level(cli.ec_level);
-    if let Some(version) = cli.qr_version {
-        builder = builder.version(version);
-    }
-    let code = builder.build()?;
+fn render_one(data: impl AsRef<[u8]>, cli: &Cli, quiet_zone: bool) -> Result<Vec<u8>, Box<dyn Error>> {
+    let code = encode_symbol(data.as_ref(), cli)?;
     let (dark_str, light_str) = if cli.invert { (&cli.light, &cli.dark) } else { (&cli.dark, &cli.light) };
     let needs_rgb =
         matches!(cli.format, Format::Ansi | Format::Svg | Format::Png | Format::Eps | Format::Html | Format::Pdf);
     let (dark_rgb, light_rgb) =
         if needs_rgb { (parse_rgb(dark_str, "dark")?, parse_rgb(light_str, "light")?) } else { ((0, 0, 0), (0, 0, 0)) };
     let bytes = match cli.format {
+        Format::Json => {
+            let info = code.info();
+            let modes: Vec<_> = info
+                .encoding_modes()
+                .iter()
+                .map(|mode| match mode {
+                    crate::Mode::Numeric => "Numeric",
+                    crate::Mode::Alphanumeric => "Alphanumeric",
+                    crate::Mode::Byte => "Byte",
+                    crate::Mode::Kanji => "Kanji",
+                })
+                .collect();
+            let mut json = serde_json::to_vec(&serde_json::json!({
+                "version": image_commands::JsonVersion::from(code.version()),
+                "ec_level": image_commands::ec_name(code.error_correction_level()),
+                "width": code.width(),
+                "modes": modes,
+                "remaining_capacity_bits": info.remaining_capacity_bits(),
+                "mask_penalty_score": info.mask_penalty_score(),
+            }))?;
+            json.push(b'\n');
+            json
+        }
         Format::String => {
             code.render::<char>().quiet_zone(quiet_zone).dark_color('#').light_color(' ').build().into_bytes()
         }
@@ -989,6 +1063,7 @@ fn batch_file_name(index: usize, format: Format) -> String {
 
 fn ext_for(format: Format) -> &'static str {
     match format {
+        Format::Json => "json",
         Format::Png => "png",
         Format::Svg => "svg",
         Format::Eps => "eps",
@@ -1015,6 +1090,8 @@ mod tests {
     fn cli_with_text(text: Option<&str>) -> Cli {
         Cli {
             text: text.map(str::to_owned),
+            input: None,
+            micro: false,
             output: None,
             format: Format::Unicode,
             ec_level: EcLevel::M,

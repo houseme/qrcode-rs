@@ -44,6 +44,63 @@ fn stored_zip_entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
 }
 
 #[test]
+fn json_describes_the_encoded_symbol_without_disclosing_the_payload() {
+    for (args, kind, number, width, mode) in [
+        (vec!["--micro", "-e", "L", "12345"], "micro", 1, 11, "Numeric"),
+        (vec!["-v", "5", "-e", "L", "private"], "normal", 5, 37, "Byte"),
+    ] {
+        let result = bin().args(["-f", "json"]).args(&args).output().unwrap();
+        assert!(result.status.success(), "{:?}", result.stderr);
+        let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(value["version"], serde_json::json!({"kind":kind,"number":number}));
+        assert_eq!(value["ec_level"], "L");
+        assert_eq!(value["width"], width);
+        assert_eq!(value["modes"], serde_json::json!([mode]));
+        assert!(value["remaining_capacity_bits"].is_u64());
+        assert!(value["mask_penalty_score"].is_u64());
+        assert!(!value.to_string().contains(args.last().unwrap()));
+    }
+}
+
+#[test]
+fn parallel_micro_batch_selects_versions_per_record() {
+    let dir = temporary_directory("micro_json");
+    let file = dir.join("records.txt");
+    std::fs::write(&file, "12345\nA\na\n").unwrap();
+    let result = bin()
+        .args(["--micro", "-e", "L", "--parallel", "--batch"])
+        .arg(file)
+        .args(["-f", "json", "-o"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    for index in 1..=3 {
+        let bytes = std::fs::read(dir.join(format!("qr-{index:04}.json"))).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(value["version"], serde_json::json!({"kind":"micro","number":index}));
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn encoding_options_reject_conflicts_before_reading_input() {
+    for args in [
+        vec!["-i", "missing", "text"],
+        vec!["-i", "missing", "--batch", "records"],
+        vec!["-i", "missing", "decode", "image.png"],
+        vec!["--micro", "validate", "image.png"],
+        vec!["--micro", "--qr-version", "2", "text"],
+        vec!["--micro", "--input", "missing"],
+    ] {
+        let result = bin().args(&args).output().unwrap();
+        assert!(!result.status.success(), "{args:?}");
+        assert!(result.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("cannot be used"), "{args:?}");
+    }
+}
+
+#[test]
 fn help_exits_zero() {
     let out = bin().arg("--help").output().expect("spawn qrencodes");
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));

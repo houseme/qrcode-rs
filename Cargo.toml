@@ -16,6 +16,7 @@ exclude = ["tests/*", ".gitignore", ".github/*", "rust-toolchain.toml", "rustfmt
 
 [workspace]
 members = [
+    "crates/qrink",
     "crates/qrcode-cli",
     "crates/qrcode-compat",
     "crates/qrcode-core",

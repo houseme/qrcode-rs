@@ -1,0 +1,14 @@
+[package]
+name = "qrink"
+description = "Generate, inspect, decode and validate QR and Micro QR codes from the command line."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["qrcode", "cli", "qr", "barcode"]
+categories = ["command-line-utilities", "encoding"]
+readme = "README.md"
+
+[dependencies]
+qrcode-rs = { workspace = true, features = ["cli"] }

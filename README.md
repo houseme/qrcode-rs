@@ -88,6 +88,7 @@ surface:
 | `qrcode-decode` | Decoder traits, grayscale views, Structured Append parsing, and the optional `rqrr` adapter. |
 | `qrcode-svg`, `qrcode-eps`, `qrcode-pic`, `qrcode-html`, `qrcode-pdf` | Individual renderer backends. |
 | `qrcode-cli` | Split `qrencodes` workspace package used for release assets and CLI-focused builds. |
+| `qrink` | Standalone CLI with the same commands as `qrencodes` and no feature flags to select. |
 
 For example:
 
@@ -336,7 +337,25 @@ The existing `decode-rqrr` adapter remains available for normal QR codes.
 
 ## Command-Line Tool
 
-Enable the `cli` feature to build the bundled `qrencodes` binary:
+Install [qrink](crates/qrink/README.md) from this checkout. After its first
+crates.io release, the registry command will be `cargo install qrink`.
+
+```bash
+cargo install --locked --path crates/qrink
+qrink "https://example.com" -f png -o link.png
+qrink validate link.png --expect "https://example.com"
+qrink --micro -e L -f json 12345
+qrink --input payload.bin -f png -o binary.png
+qrink decode binary.png --format raw --output restored.bin
+```
+
+Use `--input -` for binary stdin. Byte mode preserves trailing newlines and
+non-UTF-8 data. The maximum is 2,953 bytes at level L. For text, `--micro`
+selects the smallest fitting Micro QR code per input, including batch records.
+Use `-f json` to inspect the chosen version, encoding modes, module width,
+remaining capacity and mask score without printing the input or matrix.
+
+The original `qrencodes` command remains available through the `cli` feature:
 
 ```bash
 cargo install qrcode-rs --features cli
