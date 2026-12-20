@@ -92,7 +92,8 @@ qrcode-render = { workspace = true }
 qrcode-svg = { workspace = true, optional = true }
 
 [dev-dependencies]
-image = { workspace = true, features = ["default"] }
+# The tests use PNG and JPEG. The default AVIF encoder pulls in unmaintained paste.
+image = { workspace = true, features = ["png", "jpeg"] }
 criterion = { workspace = true }
 serde_json = { workspace = true }
 proptest = { workspace = true }

@@ -48,16 +48,6 @@ version = "2.0.1"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.aligned]]
-version = "0.4.3"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.aligned-vec]]
-version = "0.6.4"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.alloca]]
 version = "0.4.0"
 criteria = "safe-to-run"
@@ -82,38 +72,13 @@ version = "1.4.2"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.arg_enum_proc_macro]]
-version = "0.3.4"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.arrayvec]]
 version = "0.7.8"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.as-slice]]
-version = "0.2.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.autocfg]]
 version = "1.5.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.av-scenechange]]
-version = "0.14.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.av1-grain]]
-version = "0.2.5"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.avif-serialize]]
-version = "0.8.9"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
@@ -135,16 +100,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 [[exemptions.bitflags]]
 version = "2.13.2"
 criteria = "safe-to-deploy"
-
-[[exemptions.bitstream-io]]
-version = "4.10.0"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.built]]
-version = "0.8.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.bumpalo]]
 version = "3.20.3"
@@ -206,11 +161,6 @@ version = "1.1.1"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.color_quant]]
-version = "1.1.0"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.crc32fast]]
 version = "1.5.2"
 criteria = "safe-to-deploy"
@@ -246,16 +196,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 version = "1.18.0"
 criteria = "safe-to-deploy"
 
-[[exemptions.equator]]
-version = "0.4.2"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.equator-macro]]
-version = "0.4.2"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.errno]]
 version = "0.3.14"
 criteria = "safe-to-run"
@@ -268,11 +208,6 @@ criteria = "safe-to-deploy"
 [[exemptions.fastrand]]
 version = "2.5.0"
 criteria = "safe-to-run"
-
-[[exemptions.fax]]
-version = "0.2.7"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.fdeflate]]
 version = "0.3.7"
@@ -313,17 +248,7 @@ criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.getrandom]]
-version = "0.3.4"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.getrandom]]
 version = "0.4.3"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.gif]]
-version = "0.14.2"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
@@ -351,23 +276,9 @@ version = "0.2.4"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.imgref]]
-version = "1.12.3"
-criteria = "safe-to-deploy"
-
-[[exemptions.interpolate_name]]
-version = "0.2.4"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.itertools]]
 version = "0.13.0"
 criteria = "safe-to-run"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.itertools]]
-version = "0.14.0"
-criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.itoa]]
@@ -377,11 +288,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 
 [[exemptions.jobserver]]
 version = "0.1.35"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.lebe]]
-version = "0.5.3"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
@@ -407,19 +313,9 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 version = "0.4.34"
 criteria = "safe-to-deploy"
 
-[[exemptions.loop9]]
-version = "0.1.5"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.lru]]
 version = "0.18.5"
 criteria = "safe-to-deploy"
-
-[[exemptions.maybe-rayon]]
-version = "0.1.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.memchr]]
 version = "2.8.3"
@@ -439,26 +335,6 @@ version = "0.8.1"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.new_debug_unreachable]]
-version = "1.0.6"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.no_std_io2]]
-version = "0.9.4"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.nom]]
-version = "8.0.0"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.noop_proc_macro]]
-version = "0.3.0"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.num-bigint]]
 version = "0.4.8"
 criteria = "safe-to-deploy"
@@ -467,11 +343,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 [[exemptions.num-complex]]
 version = "0.4.6"
 criteria = "safe-to-deploy"
-
-[[exemptions.num-derive]]
-version = "0.4.2"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.num-integer]]
 version = "0.1.47"
@@ -502,16 +373,6 @@ version = "0.6.0"
 criteria = "safe-to-run"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.paste]]
-version = "1.0.15"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.pastey]]
-version = "0.1.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.pin-project-lite]]
 version = "0.2.17"
 criteria = "safe-to-deploy"
@@ -522,24 +383,9 @@ version = "0.18.1"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.ppv-lite86]]
-version = "0.2.21"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.proc-macro2]]
 version = "1.0.107"
 criteria = "safe-to-deploy"
-
-[[exemptions.profiling]]
-version = "1.0.18"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.profiling-procmacros]]
-version = "1.0.18"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.proptest]]
 version = "1.11.0"
@@ -559,11 +405,6 @@ version = "0.1.30"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.qoi]]
-version = "0.4.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.qrcode]]
 version = "0.14.1"
 criteria = "safe-to-run"
@@ -574,19 +415,9 @@ version = "1.2.3"
 criteria = "safe-to-run"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.quick-error]]
-version = "2.0.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.quote]]
 version = "1.0.47"
 criteria = "safe-to-deploy"
-
-[[exemptions.r-efi]]
-version = "5.3.0"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.r-efi]]
 version = "6.0.0"
@@ -597,11 +428,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 version = "0.9.5"
 criteria = "safe-to-deploy"
 
-[[exemptions.rand_chacha]]
-version = "0.9.0"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.rand_core]]
 version = "0.9.5"
 criteria = "safe-to-deploy"
@@ -610,16 +436,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 [[exemptions.rand_xorshift]]
 version = "0.4.0"
 criteria = "safe-to-run"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.rav1e]]
-version = "0.8.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.ravif]]
-version = "0.13.0"
-criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.raw-cpuid]]
@@ -644,11 +460,6 @@ criteria = "safe-to-deploy"
 version = "0.4.18"
 criteria = "safe-to-run"
 
-[[exemptions.rgb]]
-version = "0.8.53"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.rqrr]]
 version = "0.11.0"
 criteria = "safe-to-deploy"
@@ -656,11 +467,6 @@ criteria = "safe-to-deploy"
 [[exemptions.rustix]]
 version = "1.1.5"
 criteria = "safe-to-run"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.rustversion]]
-version = "1.0.23"
-criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.rusty-fork]]
@@ -707,11 +513,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 version = "1.16.2"
 criteria = "safe-to-deploy"
 
-[[exemptions.stable_deref_trait]]
-version = "1.2.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.strsim]]
 version = "0.11.1"
 criteria = "safe-to-deploy"
@@ -738,11 +539,6 @@ criteria = "safe-to-deploy"
 version = "2.0.21"
 criteria = "safe-to-deploy"
 
-[[exemptions.tiff]]
-version = "0.11.3"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.tinytemplate]]
 version = "1.2.1"
 criteria = "safe-to-run"
@@ -762,11 +558,6 @@ version = "1.0.26"
 criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
-[[exemptions.v_frame]]
-version = "0.3.9"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
 [[exemptions.version_check]]
 version = "0.9.5"
 criteria = "safe-to-deploy"
@@ -779,11 +570,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 [[exemptions.walkdir]]
 version = "2.5.0"
 criteria = "safe-to-run"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.wasip2]]
-version = "1.0.4+wasi-0.2.12"
-criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.wasm-bindgen]]
@@ -801,11 +587,6 @@ criteria = "safe-to-deploy"
 [[exemptions.wasm-bindgen-shared]]
 version = "0.2.129"
 criteria = "safe-to-deploy"
-
-[[exemptions.weezl]]
-version = "0.1.12"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.winapi]]
 version = "0.3.9"
@@ -830,16 +611,6 @@ notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with
 [[exemptions.windows-sys]]
 version = "0.61.2"
 criteria = "safe-to-run"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.wit-bindgen]]
-version = "0.57.1"
-criteria = "safe-to-deploy"
-notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
-
-[[exemptions.y4m]]
-version = "0.8.0"
-criteria = "safe-to-deploy"
 notes = "Baseline exemption for the locked v2.1.1 dependency graph; replace with a reviewed audit."
 
 [[exemptions.zerocopy]]
