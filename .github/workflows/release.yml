@@ -20,14 +20,12 @@ jobs:
     uses: ./.github/workflows/security.yml
 
   publish_on_crates_io:
-    name: Publish on crates.io
+    name: Publish libraries and qrink on crates.io
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     environment: release
-    env:
-      PUBLISH_QRINK: ${{ vars.PUBLISH_QRINK }}
     outputs:
       version: ${{ steps.release_version.outputs.version }}
     needs: [build, release_dependency_policy]

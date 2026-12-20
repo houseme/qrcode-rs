@@ -337,11 +337,10 @@ The existing `decode-rqrr` adapter remains available for normal QR codes.
 
 ## Command-Line Tool
 
-Install [qrink](crates/qrink/README.md) from this checkout. After its first
-crates.io release, the registry command will be `cargo install qrink`.
+Install [qrink](https://crates.io/crates/qrink) from crates.io.
 
 ```bash
-cargo install --locked --path crates/qrink
+cargo install qrink
 qrink "https://example.com" -f png -o link.png
 qrink validate link.png --expect "https://example.com"
 qrink --micro -e L -f json 12345

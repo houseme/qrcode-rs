@@ -5,12 +5,8 @@ set -euo pipefail
 version="${GITHUB_REF_NAME#v}"
 crates=(
   qrcode-core qrcode-render qrcode-image qrcode-parse qrcode-decode
-  qrcode-svg qrcode-eps qrcode-pic qrcode-html qrcode-pdf qrcode-rs
+  qrcode-svg qrcode-eps qrcode-pic qrcode-html qrcode-pdf qrcode-rs qrink
 )
-# Enable after the first manual publication and Trusted Publishing setup.
-if [[ ${PUBLISH_QRINK:-false} == true ]]; then
-  crates+=(qrink)
-fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 

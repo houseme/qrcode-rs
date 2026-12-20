@@ -221,8 +221,8 @@ Releases follow [SemVer](https://semver.org). The flow:
    the tag matches every workspace member and runs the release checks.
    It publishes the split crates, including `qrcode-image`, in dependency
    order and waits for each version to reach the index before continuing.
-   It publishes `qrcode-rs` after the libraries, followed by `qrink` when
-   enabled. The crates.io publish list excludes `qrcode-compat` and
+   It publishes `qrink` last, after `qrcode-rs` reaches the registry index.
+   The crates.io publish list excludes `qrcode-compat` and
    `qrcode-cli`. The Linux CLI archive includes both `qrencodes` and `qrink`.
 7. Verify the published versions and the [signed release assets](.github/workflows/release-supply-chain.yml)
    using the [verification instructions](README.md#supply-chain-verification).
@@ -241,19 +241,13 @@ as the publisher with these exact values.
 | Workflow filename | `release.yml` |
 | Environment | `release` |
 
-Configure the 11 libraries listed in the [publish script](.github/actions/publish-crates/publish.sh).
+Configure all 12 crates in the [publish script](.github/actions/publish-crates/publish.sh),
+including `qrink`, with the same workflow and environment.
 The [crates.io guide](https://crates.io/docs/trusted-publishing) explains the
 initial publication requirement for new crates. The workflow exchanges GitHub
 OIDC credentials for a temporary token and has no long-lived token fallback.
 After the first successful trusted release, retire the old `CRATES_IO_TOKEN`
 secret and revoke its token if no other workflow uses it.
-
-For the first `qrink` release, publish the matching new version of
-`qrcode-rs` with the updated CLI first. Verify `cargo publish --dry-run
---locked -p qrink`, then publish `qrink` once with a maintainer's local
-credentials. Configure its trusted publisher as above and set the GitHub
-repository variable `PUBLISH_QRINK` to `true` for subsequent releases.
-Until then, leave the variable unset so library releases can proceed.
 
 Publication resumes at the first missing version. Each of up to six passes
 gets a fresh token. A rate limit delays the next pass by 15 minutes.

@@ -4,9 +4,8 @@ Generate and inspect QR codes, scan PNG or JPEG files, and validate decoded
 content. The executable is called `qrink`. It shares its implementation with
 `qrencodes` from [qrcode-rs](https://github.com/houseme/qrcode-rs).
 
-From the repository root, install the local version with
-`cargo install --locked --path crates/qrink`. Once published on crates.io,
-install it with `cargo install qrink`.
+Install with `cargo install qrink`. To build from the repository root,
+use `cargo install --locked --path crates/qrink`.
 
 ```sh
 qrink 'https://example.org'
