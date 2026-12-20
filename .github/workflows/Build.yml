@@ -352,7 +352,7 @@ jobs:
 
             wait_for_crate "${crate}" "${version}"
             if [ "${cooldown}" = "true" ]; then
-              echo "sleeping ${PUBLISH_COOLDOWN_SECONDS}s before the next publish to avoid crates.io new-crate rate limits"
+              echo "sleeping ${PUBLISH_COOLDOWN_SECONDS}s before publishing the next crate"
               sleep "${PUBLISH_COOLDOWN_SECONDS}"
             fi
           }
@@ -374,7 +374,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
           RELEASE_VERSION: ${{ steps.release_version.outputs.version }}
-          PUBLISH_COOLDOWN_SECONDS: "300"
+          PUBLISH_COOLDOWN_SECONDS: "60"
           PUBLISH_MAX_ATTEMPTS: "6"
           PUBLISH_RATE_LIMIT_SLEEP_SECONDS: "900"
   release_assets:
