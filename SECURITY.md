@@ -50,8 +50,8 @@ patched release are ready.
 ## Scope and security expectations
 
 The in-scope components are the published `qrcode-rs` facade and workspace
-crates, including optional renderers, parsers, decoders, and the `qrencodes`
-command-line tool. A vulnerability must demonstrate a security impact such as
+crates, including optional renderers, parsers, decoders, and the `qrink` and
+`qrencodes` commands. A vulnerability must demonstrate a security impact such as
 memory unsafety, denial of service from unbounded resource use, unintended
 disclosure, or incorrect handling of security-sensitive input.
 

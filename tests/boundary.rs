@@ -186,6 +186,42 @@ fn failed_segment_sequence_restores_partial_bytes_and_metadata() {
 }
 
 #[test]
+fn forced_micro_modes_select_the_first_compatible_version() {
+    for (mode, data, level, number) in [
+        (Mode::Numeric, b"12345".as_slice(), EcLevel::L, 1),
+        (Mode::Numeric, b"123456", EcLevel::L, 2),
+        (Mode::Alphanumeric, b"123", EcLevel::L, 2),
+        (Mode::Byte, b"123", EcLevel::M, 3),
+        (Mode::Kanji, b"\x93\x5f", EcLevel::L, 3),
+        (Mode::Byte, b"123456789", EcLevel::M, 4),
+        (Mode::Numeric, b"1", EcLevel::Q, 4),
+    ] {
+        let builder = QrCode::builder(data).micro(true).ec_level(level).force_mode(mode);
+        let pinned = builder.clone().version(Version::Micro(number)).build().unwrap();
+        let actual = builder.build().unwrap();
+        assert_eq!(actual.version(), pinned.version(), "{mode:?} at {level:?}");
+        assert_eq!(actual.colors(), pinned.colors());
+    }
+    let builder = QrCode::builder(b"123").force_mode_typed::<qrcode_rs::ByteMode>().unwrap().micro(true);
+    assert_eq!(builder.clone().build().unwrap().version(), Version::Micro(3));
+    assert_eq!(builder.version(Version::Normal(2)).build().unwrap().version(), Version::Normal(2));
+}
+
+#[test]
+fn forced_micro_modes_never_fall_back_to_normal_qr() {
+    let builder = QrCode::builder([0xff; 16]).micro(true).force_mode(Mode::Byte);
+    assert_eq!(builder.clone().ec_level(EcLevel::L).build().err(), Some(QrError::DataTooLong));
+    assert_eq!(
+        builder.ec_level(EcLevel::H).build().err(),
+        Some(QrError::InvalidVersion { version: Version::Micro(4), ec_level: EcLevel::H })
+    );
+    assert_eq!(
+        QrCode::builder(b"1a").micro(true).force_mode(Mode::Numeric).build().err(),
+        Some(QrError::InvalidCharacter { position: 1, byte: b'a' })
+    );
+}
+
+#[test]
 fn forced_modes_pick_the_first_fitting_version_at_tier_boundaries() {
     for (mode, unit) in
         [(Mode::Byte, &b"x"[..]), (Mode::Numeric, b"1"), (Mode::Alphanumeric, b"A"), (Mode::Kanji, b"\x93\x5f")]

@@ -157,7 +157,7 @@ impl QrError {
                 Some("lower the error-correction level, use a larger version, or split the data with Structured Append")
             }
             QrError::InvalidVersion { .. } => Some(
-                "the version / error-correction-level combination is unsupported (e.g. Micro QR supports only L/M)",
+                "check the version and error correction level (M1 supports L, M2/M3 support L/M, M4 supports L/M/Q)",
             ),
             QrError::UnsupportedCharacterSet => {
                 Some("the data cannot be encoded in any mode supported by the chosen version")

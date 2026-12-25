@@ -169,6 +169,10 @@ Preview:
 
 ## Common Encoding Helpers
 
+Combine `micro(true)` with `force_mode` to pick the smallest compatible
+Micro QR. An explicit `version` takes precedence. When no Micro QR fits,
+the builder returns an error.
+
 `qrcode-rs` includes convenience constructors for common payload types:
 
 - `QrCode::for_url(...)`
@@ -380,6 +384,10 @@ qrencodes decode out.png --format raw --output payload.bin
 qrencodes decode first.png second.png --assemble
 qrencodes decode inverted.png --invert
 ```
+
+Place the file destination **after** the subcommand, as in
+`qrink decode code.png --output payload.bin --format raw`. The generation
+option `-o FILE` before an image command is rejected. `validate` uses stdout.
 
 `validate` and `decode` scan normal, Micro, and Structured Append QR symbols.
 `validate` retains its summary and lossy UTF-8 display. `decode` supports text,

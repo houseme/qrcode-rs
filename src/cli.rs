@@ -255,6 +255,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
         if cli.batch.is_some() {
             return Err(format!("--batch cannot be used together with {name}").into());
         }
+        // Never print decoded data when the caller requested a file.
+        if cli.output.as_deref().is_some_and(|path| path != "-") {
+            return Err(match command {
+                Command::Decode { .. } => "place --output after decode to save the decoded payload",
+                Command::Validate { .. } => "validate writes to stdout and does not support --output files",
+            }
+            .into());
+        }
         return run_command(command);
     }
     if cli.batch.is_some() && cli.output.as_deref() == Some("-") {

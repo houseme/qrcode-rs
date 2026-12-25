@@ -1150,10 +1150,23 @@ impl QrCode {
     /// hint is set without a pinned version. Returns the underlying error
     /// (e.g. [`QrError::InvalidCharacter`]) if the data is incompatible with the
     /// forced mode.
-    fn with_mode_auto<D: AsRef<[u8]>>(data: D, ec_level: EcLevel, mode: Mode) -> QrResult<Self> {
-        let data = data.as_ref();
+    fn with_mode_auto(data: &[u8], ec_level: EcLevel, mode: Mode, micro: bool) -> QrResult<Self> {
         Self::validate_input_length(data)?;
         let segment = optimize::Segment { mode, begin: 0, end: data.len() };
+        if micro {
+            let first = match mode {
+                Mode::Numeric => 1,
+                Mode::Alphanumeric => 2,
+                Mode::Byte | Mode::Kanji => 3,
+            };
+            // M4 supports every Micro mode. Let the fixed-version writer
+            // report the precise error if even the largest symbol cannot fit.
+            let version = (first..4)
+                .map(Version::Micro)
+                .find(|&v| bits::data_capacity_bits(v, ec_level).is_ok_and(|cap| segment.encoded_len(v) <= cap))
+                .unwrap_or(Version::Micro(4));
+            return Self::with_mode(data, version, ec_level, mode);
+        }
         for checkpoint in [Version::Normal(9), Version::Normal(26), Version::Normal(40)] {
             let len = segment.encoded_len(checkpoint);
             if len <= bits::data_capacity_bits(checkpoint, ec_level)? {
@@ -1899,7 +1912,8 @@ impl<D: AsRef<[u8]>> QrCodeBuilder<D> {
 
     /// Requests a Micro QR code (the smallest fitting Micro version), behaving
     /// like [`QrCode::micro_with_error_correction_level`] when no explicit
-    /// [`version`](Self::version) is set.
+    /// [`version`](Self::version) is set. A forced mode limits the search
+    /// to Micro versions that support that mode.
     #[must_use]
     pub fn micro(mut self, yes: bool) -> Self {
         self.micro = yes;
@@ -1989,7 +2003,7 @@ impl<D: AsRef<[u8]>> QrCodeBuilder<D> {
             return QrCode::with_version(self.data, version, self.ec_level);
         }
         if let Some(mode) = self.mode_hint {
-            return QrCode::with_mode_auto(self.data, self.ec_level, mode);
+            return QrCode::with_mode_auto(self.data.as_ref(), self.ec_level, mode, self.micro);
         }
         if self.micro {
             return QrCode::micro_with_error_correction_level(self.data, self.ec_level);

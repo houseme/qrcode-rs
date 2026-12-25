@@ -207,6 +207,50 @@ fn decode_inverted_images_uses_the_explicit_polarity_option() {
 }
 
 #[test]
+fn jpeg_raw_decode_preserves_bytes_and_rejects_truncated_input_before_output() {
+    let directory = TestDirectory::new();
+    let image = directory.0.join("label.jpg");
+    let payload = b"label\x00\xff\n";
+    save_code(&image, &QrCode::new(payload).unwrap());
+    let result = binary().args(["-o", "-", "decode"]).arg(&image).args(["--format", "raw"]).output().unwrap();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert_eq!(result.stdout, payload);
+
+    let output = directory.0.join("payload.bin");
+    fs::write(&output, b"previous").unwrap();
+    fs::OpenOptions::new().write(true).open(&image).unwrap().set_len(12).unwrap();
+    let result =
+        binary().arg("decode").arg(&image).args(["--format", "raw", "--output"]).arg(&output).output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert_eq!(fs::read(output).unwrap(), b"previous");
+}
+
+#[test]
+fn image_commands_reject_misplaced_file_output_before_printing_payloads() {
+    let directory = TestDirectory::new();
+    let image = directory.0.join("private.png");
+    let output = directory.0.join("previous");
+    save_code(&image, &QrCode::new("private-label").unwrap());
+    fs::write(&output, b"previous").unwrap();
+    for command in ["decode", "validate"] {
+        for source in [&image, &directory.0.join("missing.png")] {
+            let result = binary().arg("-o").arg(&output).arg(command).arg(source).output().unwrap();
+            assert!(!result.status.success(), "{command}");
+            assert!(result.stdout.is_empty());
+            let stderr = String::from_utf8(result.stderr).unwrap();
+            assert!(stderr.contains("--output") && stderr.contains(command), "{stderr}");
+            assert!(!stderr.contains("private-label"));
+            assert_eq!(fs::read(&output).unwrap(), b"previous");
+        }
+    }
+    let ok = binary().arg("decode").arg(&image).arg("--output").arg(&output).output().unwrap();
+    assert!(ok.status.success());
+    assert!(ok.stdout.is_empty());
+    assert_eq!(fs::read(&output).unwrap(), b"private-label\n");
+}
+
+#[test]
 fn decode_generation_input_conflicts_use_the_decode_command_name() {
     for (args, expected) in [
         (vec!["alpha", "decode", "missing.png"], "TEXT cannot be used together with decode"),

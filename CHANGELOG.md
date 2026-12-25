@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Honor `micro(true)` when a builder forces an encoding mode. Select the
+  smallest compatible Micro QR or report an error. An explicit version
+  still takes precedence.
+- Reject a file destination placed before `decode` or `validate` instead
+  of silently writing decoded data to stdout. To save a payload, use
+  `decode IMAGE --output FILE`.
+
 ## [2.3.0] - 2026-12-20
 
 ### Added

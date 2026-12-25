@@ -7,8 +7,13 @@ future dependency and configuration is risk-free.
 
 ## Review status
 
-The current repository is version 2.1.0 and contains the v2.1 security-plan
-hardening work that is available in the source tree. The v2.1 release gates
+The 2.3.x maintenance checks cover the shared `qrink` and `qrencodes`
+implementation. Tests exercise exact byte input, scan budgets, JPEG
+readback, invalid command combinations and preservation of existing files
+when input or decoding fails. Put `--output FILE` after `decode`.
+`validate` without `--expect` displays decoded content on stdout.
+
+The v2.1 review below is a historical snapshot. The release gates
 that require long-running fuzzing, sanitizers, Miri, supply-chain attestations,
 or an external audit are not evidenced by this summary and remain follow-up
 work until their results are published.
@@ -48,9 +53,9 @@ The repository contains and CI exercises the following finite checks:
 - unit, integration, property, and differential tests for core encoding,
   fixed versions, error-correction levels, forced modes, renderers, parsers,
   plugins, and boundary conditions;
-- seven `cargo-fuzz` targets covering core encoding, fixed-version encoding,
+- eight `cargo-fuzz` targets covering core encoding, fixed-version encoding,
   SVG and image rendering, structured payload parsing, Structured Append, and
-  decoder-side Structured Append parsing;
+  decoder-side Structured Append parsing and image scanning;
 - a fuzz-target compile check and short smoke runs in the Build workflow; and
 - scheduled RustSec, cargo-deny, cargo-vet, and bounded fuzz workflows for
   dependency and input-boundary checks.
@@ -63,9 +68,9 @@ smoke run is equivalent to a 72-hour campaign.
 
 The v2.1 hardening review added coverage for arbitrary byte inputs, automatic
 version selection, fixed versions, error-correction levels, and supported
-forced encoding modes. The current property and differential tests complete
-without a panic for their bounded test cases, and all seven fuzz targets remain
-available for longer campaigns.
+forced encoding modes. At that time, the bounded property and differential
+tests passed and the project provided seven fuzz targets. The image scanner
+has since added an eighth target.
 
 The review also records two classes of hardening observation, both addressed in
 the current source tree:
