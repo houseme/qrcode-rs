@@ -707,28 +707,28 @@ dependencies = [
 
 [[package]]
 name = "qrcode-cli"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "qrcode-rs",
 ]
 
 [[package]]
 name = "qrcode-compat"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "qrcode-rs",
 ]
 
 [[package]]
 name = "qrcode-core"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "qrcode-decode"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "image",
  "num",
@@ -740,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-eps"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -748,7 +748,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-html"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -756,7 +756,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-image"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "image",
  "qrcode-core",
@@ -765,11 +765,11 @@ dependencies = [
 
 [[package]]
 name = "qrcode-parse"
-version = "2.3.0"
+version = "2.3.1"
 
 [[package]]
 name = "qrcode-pdf"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-pic"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-render"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "image",
  "qrcode-core",
@@ -793,7 +793,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-rs"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "clap",
  "criterion",
@@ -820,7 +820,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-svg"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -828,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "qrink"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "qrcode-rs",
 ]

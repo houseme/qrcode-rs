@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-26
+
 ### Fixed
 
 - Honor `micro(true)` when a builder forces an encoding mode. Select the
