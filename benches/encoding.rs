@@ -9,6 +9,7 @@ use qrcode_rs::canvas::Canvas;
 use qrcode_rs::canvas::MaskPattern;
 use qrcode_rs::ec;
 use qrcode_rs::optimize::{Parser, optimize_segments};
+use qrcode_rs::parse::gs1::DigitalLink;
 use qrcode_rs::structured_append::StructuredAppend;
 use qrcode_rs::{EcLevel, Mode, QrCode, Version};
 use std::hint::black_box;
@@ -253,12 +254,27 @@ fn bench_segmentation(c: &mut Criterion) {
     automatic.finish();
 }
 
+fn bench_digital_link(c: &mut Criterion) {
+    let mut group = c.benchmark_group("digital_link");
+    for (name, uri) in [
+        ("plain", "https://example.com/01/09520123456788/10/ABC1/21/12345?17=271231"),
+        ("escaped", "https://example.com/01/09520123456788/10/A%2FB%25C/21/S%2BN%3D42?17=271231"),
+    ] {
+        let link = DigitalLink::parse(uri).unwrap();
+        assert_eq!(link.to_string(), uri);
+        group.bench_function(format!("parse/{name}"), |b| b.iter(|| DigitalLink::parse(black_box(uri)).unwrap()));
+        group.bench_function(format!("format/{name}"), |b| b.iter(|| black_box(&link).to_string()));
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
     bench_encode,
     bench_micro_encoding,
     bench_segmentation,
     bench_forced_modes,
-    bench_mixed_batches
+    bench_mixed_batches,
+    bench_digital_link
 );
 criterion_main!(benches);

@@ -1,5 +1,8 @@
 //! GS1 application-identifier (AI) parsing.
 //!
+//! Use [`DigitalLink`] for a strict subset of retail HTTPS links. For
+//! FNC1 element strings use the tolerant [`Gs1Result::parse`] instead.
+//!
 //! A GS1 QR payload is a sequence of application-identifier/value pairs. Fixed-
 //! length AIs are concatenated directly; variable-length AIs are terminated by
 //! the GS separator byte (`0x1D`) which a QR decoder emits for FNC1 in GS1 mode
@@ -15,6 +18,9 @@
 use alloc::{borrow::ToOwned, string::String, vec, vec::Vec};
 
 use crate::ParseError;
+
+mod digital_link;
+pub use digital_link::DigitalLink;
 
 /// The length kind of a GS1 application identifier.
 #[derive(Clone, Copy, Debug)]

@@ -36,6 +36,16 @@ pub enum ParseError {
     /// A field was present but its value was invalid (e.g. an unrecognized
     /// WiFi security mode).
     InvalidValue,
+    /// A field in a retail link failed validation. Both strings describe
+    /// the rule and never contain the input value.
+    InvalidField {
+        /// Application identifier or component name.
+        field: &'static str,
+        /// Explanation of the failed check.
+        reason: &'static str,
+    },
+    /// The URI uses a form outside the supported GS1 retail profile.
+    UnsupportedDigitalLink,
 }
 
 impl Display for ParseError {
@@ -44,6 +54,8 @@ impl Display for ParseError {
             Self::InvalidFormat => f.write_str("invalid QR payload format"),
             Self::MissingField(name) => write!(f, "missing required field: {name}"),
             Self::InvalidValue => f.write_str("invalid field value"),
+            Self::InvalidField { field, reason } => write!(f, "invalid {field}: {reason}"),
+            Self::UnsupportedDigitalLink => f.write_str("unsupported GS1 Digital Link form"),
         }
     }
 }
