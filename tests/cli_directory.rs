@@ -1,6 +1,6 @@
 //! Directory batch ordering and publication contracts.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "cli-bin")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

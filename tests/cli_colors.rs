@@ -1,6 +1,6 @@
 //! CLI hex-color spelling and rendering compatibility.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "cli-bin")]
 
 use std::fs;
 use std::path::PathBuf;

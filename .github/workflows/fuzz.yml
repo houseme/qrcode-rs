@@ -37,7 +37,7 @@ jobs:
           key: ${{ runner.os }}-cargo-fuzz-${{ matrix.target }}-${{ hashFiles('**/Cargo.lock') }}
       - uses: dtolnay/rust-toolchain@nightly
       - name: Install cargo-fuzz
-        run: cargo +nightly install cargo-fuzz --locked
+        run: cargo +nightly install cargo-fuzz@0.13.2 --locked
       - name: Check fuzz targets
         run: cargo check --manifest-path fuzz/Cargo.toml --bins --locked
         env:

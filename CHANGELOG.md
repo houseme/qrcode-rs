@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [2.4.0] - 2026-12-26
+
+`qrink` and `qrencodes` can check retail links offline, scan the final PNG
+before writing it and report errors across a batch. Use each check on its
+own or combine them in a single run.
 
 ### Added
 
@@ -25,10 +29,11 @@
 - Implement `core::error::Error` for `RenderError` and `PluginError` even
   when the corresponding crate's `std` feature is disabled.
 - Use 8-bit grayscale PNGs for CLI labels with two neutral colors. Single
-  files, directory entries and ZIP entries retain the same visible pixels
-  with a smaller raster. Color labels and grids keep RGBA output.
-- Enable `decode-rqrr` explicitly if you use `RqrrDecoder` with `cli`.
-  The commands only require the built-in scanner.
+  files, directory entries and ZIP entries retain the same visible pixels.
+  The channel count and file bytes change. Consumers that require RGBA
+  should convert explicitly. Color labels and grids keep RGBA output.
+- Keep `decode-rqrr` available through `cli` for 2.3 callers. The new
+  `cli-bin` feature powers both commands without the external adapter.
 - Reuse one binary matrix per scan and store local thresholds in bytes.
   Recover blurred labels with a narrow brightness range on frames at
   least 40 pixels wide and tall.
@@ -46,6 +51,25 @@
   runs from bit transitions without allocating a copy of each row.
 - Parse GS1 Digital Link lot and serial values into bounded inline storage,
   including escaped values. Format the entire URI in a single write.
+
+### Dependencies and release tooling
+
+- Update the optional Tokio runtime to 1.55.0. Refresh the locked image
+  dependencies `pxfm` 0.2.4, `zune-core` 0.5.6 and `zune-jpeg` 0.5.19
+  in the workspace and fuzz targets.
+- Update `cc`, `libc`, `rustix` and the Windows bindings selected by
+  `rustix`. Include the corresponding dependency audit records.
+- Refresh the GitHub Actions used for tool installation, CodeQL, trusted
+  publishing and release uploads. Pin the CI tools and Cosign 3.1.7.
+  Include this changelog entry in the GitHub release.
+
+### Notes
+
+- The GS1 check covers the documented retail URI subset offline. It does
+  not verify product registration or certify printed labels.
+- Batch checks validate individual labels. Grid dimensions and destination
+  access are checked during generation. A directory write failure may
+  leave earlier files in place after they have been updated.
 
 ## [2.3.1] - 2026-12-26
 

@@ -33,24 +33,24 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "2.3.1"
+version = "2.4.0"
 edition = "2024"
 authors = ["houseme <housemecn@gmail.com>"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/houseme/qrcode-rs"
 
 [workspace.dependencies]
-qrcode-rs = { path = ".", version = "2.3.1", default-features = false }
-qrcode-core = { path = "crates/qrcode-core", version = "2.3.1", default-features = false }
-qrcode-decode = { path = "crates/qrcode-decode", version = "2.3.1", default-features = false }
-qrcode-eps = { path = "crates/qrcode-eps", version = "2.3.1", default-features = false }
-qrcode-html = { path = "crates/qrcode-html", version = "2.3.1", default-features = false }
-qrcode-image = { path = "crates/qrcode-image", version = "2.3.1", default-features = false }
-qrcode-pdf = { path = "crates/qrcode-pdf", version = "2.3.1", default-features = false }
-qrcode-pic = { path = "crates/qrcode-pic", version = "2.3.1", default-features = false }
-qrcode-parse = { path = "crates/qrcode-parse", version = "2.3.1", default-features = false }
-qrcode-render = { path = "crates/qrcode-render", version = "2.3.1", default-features = false }
-qrcode-svg = { path = "crates/qrcode-svg", version = "2.3.1", default-features = false }
+qrcode-rs = { path = ".", version = "2.4.0", default-features = false }
+qrcode-core = { path = "crates/qrcode-core", version = "2.4.0", default-features = false }
+qrcode-decode = { path = "crates/qrcode-decode", version = "2.4.0", default-features = false }
+qrcode-eps = { path = "crates/qrcode-eps", version = "2.4.0", default-features = false }
+qrcode-html = { path = "crates/qrcode-html", version = "2.4.0", default-features = false }
+qrcode-image = { path = "crates/qrcode-image", version = "2.4.0", default-features = false }
+qrcode-pdf = { path = "crates/qrcode-pdf", version = "2.4.0", default-features = false }
+qrcode-pic = { path = "crates/qrcode-pic", version = "2.4.0", default-features = false }
+qrcode-parse = { path = "crates/qrcode-parse", version = "2.4.0", default-features = false }
+qrcode-render = { path = "crates/qrcode-render", version = "2.4.0", default-features = false }
+qrcode-svg = { path = "crates/qrcode-svg", version = "2.4.0", default-features = false }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 criterion = { version = "0.8.2", default-features = false }
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
@@ -62,7 +62,7 @@ reference-qrcode = { package = "qrcode", version = "0.15" }
 rqrr = { version = "0.11.0", default-features = false }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "alloc"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["alloc"] }
-tokio = { version = "1.54.2", default-features = false, features = ["rt"] }
+tokio = { version = "1.55.0", default-features = false, features = ["rt"] }
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 [profile.release]
@@ -135,8 +135,10 @@ parallel = ["std", "dep:rayon"]
 batch-zip-deflate = ["std", "dep:flate2"]
 # Enables async rendering helpers backed by tokio::task::spawn_blocking.
 async = ["std", "dep:tokio"]
-# Enables the `qrencodes` CLI binary (pulls in clap + all render backends).
-cli = ["dep:clap", "dep:serde", "dep:serde_json", "serde_json/std", "parallel", "image", "svg", "eps", "pic", "html", "pdf", "decode-rxing"]
+# Keep the 2.3 CLI feature contract for library consumers.
+cli = ["cli-bin", "decode-rqrr"]
+# Standalone commands use only the built-in scanner.
+cli-bin = ["dep:clap", "dep:serde", "dep:serde_json", "serde_json/std", "parallel", "image", "svg", "eps", "pic", "html", "pdf", "decode-rxing"]
 # Enables the `rqrr`-backed `RqrrDecoder` (decoding QR codes back to data).
 # Pulls in `rqrr` + the `image` renderer (used to feed grayscale into the decoder).
 decode-rqrr = ["image", "qrcode-decode/rqrr"]
@@ -152,7 +154,7 @@ bench-internals = ["qrcode-core/bench-internals"]
 
 [[bin]]
 name = "qrencodes"
-required-features = ["cli"]
+required-features = ["cli-bin"]
 
 [[example]]
 name = "encode_image"
@@ -196,7 +198,7 @@ required-features = ["eps", "pdf"]
 
 [[example]]
 name = "cli_tool"
-required-features = ["cli"]
+required-features = ["cli-bin"]
 
 [[example]]
 name = "accessible_svg"

@@ -11,4 +11,4 @@ categories = ["command-line-utilities", "encoding"]
 readme = "README.md"
 
 [dependencies]
-qrcode-rs = { workspace = true, features = ["cli"] }
+qrcode-rs = { workspace = true, features = ["cli-bin"] }

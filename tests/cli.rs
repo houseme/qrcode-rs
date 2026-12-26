@@ -1,9 +1,8 @@
 //! Smoke tests for the `qrencodes` CLI binary.
 //!
-//! These only run when the `cli` feature is enabled (which is what builds the
-//! binary under test). Run with `cargo test --all-features`.
+//! Both `cli-bin` and `cli` enable this test suite.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "cli-bin")]
 
 use std::io::Write;
 use std::process::{Command, Stdio};

@@ -6,10 +6,11 @@ package used by release assets and CLI-focused builds. It supports string,
 Unicode, ANSI, SVG, PNG, EPS, PIC, HTML, and PDF output, including stdin and
 batch input.
 
-Install it with:
+From the repository root, run `cargo build --locked --release -p qrcode-cli`.
+To install the published 2.4 command, use the facade package.
 
 ```bash
-cargo install qrcode-rs --features cli --bin qrencodes
+cargo install qrcode-rs --version 2.4.0 --locked --no-default-features --features cli-bin --bin qrencodes
 ```
 
 Examples:
@@ -35,7 +36,7 @@ printf 'first\nsecond\n' | qrencodes --batch - -f svg -o ./out
 ```
 
 The standalone binary and the facade's feature-gated binary call the same
-implementation through the facade's `cli` feature. Both entry points retain
+implementation through the facade's `cli-bin` feature. Both entry points retain
 the same arguments, output and exit codes.
 
 On a single core, leave `--parallel` off and use a ZIP or directory for

@@ -126,6 +126,8 @@ jobs:
           cargo test -p qrcode-pdf
           cargo test -p qrcode-cli
           cargo run -p qrcode-cli -- --help
+      - name: Check the 2.3 CLI feature contract
+        run: cargo check --locked -p qrcode-rs --no-default-features --features cli --example decode_roundtrip
       - name: Verify standalone qrink installation
         run: |
           cargo tree --locked -p qrink -p qrcode-cli --edges normal --prefix none > "$RUNNER_TEMP/cli-tree"
@@ -238,7 +240,7 @@ jobs:
       - name: Install rust
         uses: dtolnay/rust-toolchain@nightly
       - name: Install cargo-fuzz
-        run: cargo +nightly install cargo-fuzz --locked
+        run: cargo +nightly install cargo-fuzz@0.13.2 --locked
       - name: Check fuzz targets
         run: cargo check --manifest-path fuzz/Cargo.toml --bins
         env:

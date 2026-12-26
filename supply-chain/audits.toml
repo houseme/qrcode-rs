@@ -208,6 +208,14 @@ notes = """
 Verified both registry archives. Reviewed external include arguments, MSVC response-file handling for large object lists, and child exit handling in the parallel compiler driver. Compiler invocations remain argument-based. The workspace and fuzz binaries built on Apple Silicon. The Windows-specific paths were source-reviewed.
 """
 
+[[audits.cc]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "1.15.0 -> 1.16.0"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed MSVC feature mapping, compile-only Mac Catalyst library path removal, archiver argument sizing and warning output conversion. Compiler invocation remains within the normal build interface. Host tests passed (49 passed, 2 ignored). No Windows compiler run.
+"""
+
 [[audits.cfg_aliases]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-run"
@@ -496,6 +504,14 @@ notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. Reviewed the build.rs change, which only emits three new Emscripten version-gated cfg names behind the existing allowlist validation, and the rest of the delta, which consists of plain constants, struct declarations, and extern "C" declarations with no executable logic. The FreeBSD aarch64 gpregs/fpregs and AIX statvfs f_fsid edits are ABI layout corrections, Android prop_info becomes an opaque extern type, and the Apple mach declarations are un-gated to other Apple targets with unchanged bodies. No new dependencies, build-script capability, or filesystem/network/process capability beyond the existing binding declarations. Published-source delta review; the upstream cross-platform test matrix was not run locally and this is not independent ABI certification.
 """
 
+[[audits.libc]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "0.2.191 -> 0.2.192"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed target-specific Linux, BSD, Redox and QTEE ABI declarations and the QNX event initializer. No new build-time operations or build script changes. This covers build and test use only. Cross-platform ABI accuracy was not tested.
+"""
+
 [[audits.log]]
 who = "GLM (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -590,6 +606,14 @@ criteria = "safe-to-deploy"
 delta = "0.1.30 -> 0.2.2"
 notes = """
 Verified both registry archives. Reviewed the feature gates for the additional special functions and the color transform integration, including the math exports consumed by moxcms and the changed generic and FMA evaluation paths. This build uses the default feature set. The dependency adds no build script or runtime dependency. Image codec round trips passed on Apple Silicon.
+"""
+
+[[audits.pxfm]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.2.2 -> 0.2.4"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed the changed numerical kernels, removal of unchecked Bessel and error-function conversions, and x86 AVX/FMA entry points. Checked paired feature detection, per-operation OnceLock selection and fallback paths. No new external capabilities or build script. All 216 host library tests passed. The x86 paths were reviewed in source only.
 """
 
 [[audits.qrcode]]
@@ -694,6 +718,14 @@ criteria = "safe-to-run"
 delta = "1.1.5 -> 1.1.6"
 notes = """
 Compared the published source delta and verified the archive checksum against Cargo.lock. Reviewed the new pub(crate) Padding wrapper over MaybeUninit used for otherwise-unread padding fields with no repr(C) layout change, the ancillary SCM_RIGHTS hardening that clamps cmsg_len to the remaining control-buffer space and rounds payloads to whole file-descriptor sizes, and the xattr rework that stops treating a zero-length buffer as a size query so assume_init can no longer exceed the provided buffer. Also reviewed the 32-bit x86/arm/sparc switch to the *32 syscall variants, the corrected inotify bitflag values, and the documented Apple fallocate behavior change; dependency deltas are minimum bumps of existing dependencies with no new dependencies, build script, or capability change. The unsafe changes are defensive hardening that shrinks previously-unsound windows; rustix is reached only through the dev-only tempfile path in this workspace. Published-source delta review; upstream test suites were not run locally and this is not an exhaustive semantic audit of unchanged code.
+"""
+
+[[audits.rustix]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "1.1.6 -> 1.1.7"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed syscall wrapper changes, zeroed stat buffers, auxiliary vector reads, Unix address lengths, checked errno construction and the Windows binding update. OS interactions remain behind the corresponding calls. Used via tempfile in tests. No Windows run.
 """
 
 [[audits.serde]]
@@ -808,6 +840,22 @@ notes = """
 The reviewed published crate archive matches the locked Cargo checksum. Reviewed build.rs, the full library, tests, and the bundled data files (960 target-feature rows and 1572 CPU rows generated from a rustc nightly): build.rs only include_str!s the bundled tables, reads the standard CARGO_CFG_* and OUT_DIR variables, and writes generated modules into OUT_DIR, with no network, process, or arbitrary filesystem access. The library contains no unsafe code and no dependencies; logic is limited to const string comparison, a private usize-indexed feature table, a bool-array Target bitset with const-asserted with_feature and implies propagation, build-time CARGO_CFG_TARGET_FEATURE detection for CURRENT_TARGET, and a suggested_simd_width heuristic, all indexing within table bounds by construction. Treated the generated target-feature/CPU tables as data; their accuracy against newer rustc releases was not verified. Published-source review; upstream tests were not run locally; not an exhaustive semantic audit.
 """
 
+[[audits.thiserror]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "2.0.21 -> 2.0.24"
+notes = """
+Verified both registry archives against their lockfiles. Runtime source changes are documentation only. The existing compiler probe is unchanged. The pinned derive implementation has a separate review. The pair compiled and passed scanner integration tests.
+"""
+
+[[audits.thiserror-impl]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "2.0.21 -> 2.0.24"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed attribute lookahead, trimming format specifications and inferring bounds. Invalid member suffixes are left to rustc for diagnostics. No new unsafe, filesystem, process or network behavior in the macro. Exercised via qrcode-decode derives. Upstream diagnostic tests were not run.
+"""
+
 [[audits.tokio]]
 who = "OpenAI Codex (AI-assisted source-diff review)"
 criteria = "safe-to-deploy"
@@ -842,6 +890,14 @@ criteria = "safe-to-deploy"
 delta = "1.54.1 -> 1.54.2"
 notes = """
 Verified both registry archives. Reviewed current-thread driver restoration on unwind and join-waker replacement and cleanup. The previous waker is dropped after the task state reflects the new waker. The workspace async tests passed with the rt feature.
+"""
+
+[[audits.tokio]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "1.54.2 -> 1.55.0"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed scheduler and blocking queue shutdown, RawWaker lifetimes, timer registration, channel waker ownership and initialization checks. Clones retain an Arc, consuming wake and drop release it, and borrowed wakes use ManuallyDrop. Oneshot completion clears the sender task bit in the same state transition. Checked exclusive SetOnce mutation, initialized pipe reads, UTF-8 suffix validation, memchr bounds, process cleanup and Windows callback declarations. The workspace selects rt only. Host checks exercised asynchronous rendering, repeated current-thread JoinSet and blocking completions, oneshot delivery and read_line error recovery. Other platforms and upstream Loom tests were not run.
 """
 
 [[audits.toml_datetime]]
@@ -980,12 +1036,28 @@ notes = """
 The reviewed published crate archive matches the locked Cargo checksum. Reviewed the complete published declarative macro implementation and metadata. Macros emit explicit caller-supplied ABI/library declarations; x86 decoration and target cfg branches were checked. No runtime implementation, build script, filesystem/network/process operation or hidden runtime library selection. Callers must supply correct unsafe native declarations. Source-only review; native implementations retain separate obligations.
 """
 
+[[audits.windows-link]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "0.2.1 -> 0.101.0"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed the no_std link macro expansion for x86, other Windows targets and non-Windows targets. Checked literal imports, ordinal range assertions and function pointer aliases. No build script or automatic calls to imported functions. No Windows execution.
+"""
+
 [[audits.windows-result]]
 who = "OpenAI Codex (AI-assisted published-source review)"
 criteria = "safe-to-deploy"
 version = "0.4.1"
 notes = """
 The reviewed published crate archive matches the locked Cargo checksum. Reviewed all published source, metadata and NatVis. Checked HRESULT/BOOL conversion, checked native error capture, initialized output pointers, COM clone/drop, BSTR and process-heap allocation/release pairing, bounded native formatting and UTF-16 string handling. The native DLL operation uses fixed ntdll.dll and LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, with result checks; no attacker-selected file/network/process operation. Assumes valid Windows/COM provider contracts. No build script; source-only review without Windows execution.
+"""
+
+[[audits.windows-sys]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-run"
+delta = "0.61.2 -> 0.101.0"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed generated bindings for build and test use with attention to Foundation and WinSock selected through rustix. Checked feature gates, raw imports, generated defaults and the move to the new windows-link version. No build script or automatic service invocation. This does not certify the full SDK ABI. Windows execution was not tested.
 """
 
 [[audits.winnow]]
@@ -1076,6 +1148,14 @@ notes = """
 Verified both registry archives. Reviewed buffered reader consumption and position tracking, color space additions, and encoding option defaults. The image crate's JPEG decode path passed a round-trip test.
 """
 
+[[audits.zune-core]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.5.5 -> 0.5.6"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed initialized fixed-size reads across short reads and EOF, bit-depth ordering and the JPEG metadata budget. The reader advances by bytes read and leaves remaining bytes zeroed. The crate now forbids unsafe code. All 12 host library tests with std passed.
+"""
+
 [[audits.zune-inflate]]
 who = "OpenAI Codex (AI-assisted published-source delta review)"
 criteria = "safe-to-deploy"
@@ -1090,4 +1170,12 @@ criteria = "safe-to-deploy"
 delta = "0.5.15 -> 0.5.17"
 notes = """
 Verified both registry archives. Reviewed header and output size checks, the decoder's row and cancellation boundaries, and the selected JPEG color output path through image. The arithmetic decoder is outside the locked feature graph. A host JPEG round trip passed. Other SIMD architectures were reviewed in source.
+"""
+
+[[audits.zune-jpeg]]
+who = "OpenAI Codex (AI-assisted published-source delta review)"
+criteria = "safe-to-deploy"
+delta = "0.5.17 -> 0.5.19"
+notes = """
+Verified both registry archives against their lockfiles. Reviewed checked array layouts, fallible allocations, progressive coefficient sizing, ICC and extended XMP accounting, bitstream and scaled IDCT changes. No new unsafe operations or build script. All 107 host library tests passed using missing fixtures from the recorded source revision. Checked CLI JPEG byte recovery and preservation of existing files on truncated input. Non-host SIMD paths were not run.
 """

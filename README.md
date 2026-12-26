@@ -18,6 +18,10 @@ It is designed to cover the common cases well out of the box while still exposin
 
 ## Highlights
 
+Version 2.4.0 combines offline [GS1 Digital Link checks](#retail-digital-links),
+[PNG verification](#check-a-png-before-writing-it) and
+[batch reports](#check-a-label-batch) in either CLI. Each check is optional.
+
 - Encode standard QR Code and Micro QR Code symbols.
 - Use constructors, a builder, batch generation or the lazy `QrCode::stream` iterator.
 - Render to terminal text, Unicode, ANSI, SVG, PNG, EPS, PIC, HTML, and PDF.
@@ -38,21 +42,21 @@ Use the default feature set if you want the most common renderers enabled:
 
 ```toml
 [dependencies]
-qrcode-rs = "2.3"
+qrcode-rs = "2.4"
 ```
 
 For `QrCode::new`, borrowed module colors and text output with `no_std + alloc`, disable the defaults.
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.3", default-features = false }
+qrcode-rs = { version = "2.4", default-features = false }
 ```
 
 For SVG output, add just `svg`.
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.3", default-features = false, features = ["svg"] }
+qrcode-rs = { version = "2.4", default-features = false, features = ["svg"] }
 ```
 
 ### Feature Flags
@@ -71,16 +75,16 @@ qrcode-rs = { version = "2.3", default-features = false, features = ["svg"] }
 | `parallel` | Enables Rayon-backed `QrCode::par_batch` for ordered parallel batch encoding. |
 | `batch-zip-deflate` | Enables DEFLATE compression for library-level ZIP batch packaging. |
 | `async` | Enables Tokio-backed async rendering helpers. |
-| `cli` | Builds `qrencodes` with the built-in Normal and Micro QR scanner. |
-| `decode-rqrr` | Enables the optional `rqrr` adapter. Enable it explicitly when using `RqrrDecoder` alongside `cli`. |
+| `cli-bin` | Builds `qrencodes` with the built-in Normal and Micro QR scanner (new in 2.4). |
+| `cli` | Enables `cli-bin` and retains `decode-rqrr` for compatibility with 2.3 callers. |
+| `decode-rqrr` | Enables the optional `rqrr` adapter for Normal QR. |
 | `decode-rxing` | Scans Normal/Micro QR images and retains Structured Append headers and candidate failures. |
 | `compat-1x` | Keeps the 1.x facade API available during the 2.0 migration. |
 
 ## Workspace Crates
 
 Choose the smallest entry point that accepts the data you already have.
-The table describes the current checkout. The standalone scanner dependency
-reduction is unreleased.
+The table describes the 2.4 dependency graph.
 
 | Input and task | Direct dependency | What Cargo brings in |
 | --- | --- | --- |
@@ -101,17 +105,17 @@ two entries. For scanning alone, omit the first line under `[dependencies]`.
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.3", default-features = false }
-qrcode-decode = { version = "2.3", features = ["rxing"] }
+qrcode-rs = { version = "2.4", default-features = false }
+qrcode-decode = { version = "2.4", features = ["rxing"] }
 ```
 
 Cargo combines features requested by dependencies. Check the resolved
 application with `cargo tree --edges normal,build` and trace unexpected
-codecs with `cargo tree -e features -i image`. The registry release 2.3.1
-still includes extra dependencies for `rxing`.
+codecs with `cargo tree -e features -i image`. Version 2.3.1 has
+additional scanner dependencies.
 
 For command-line use, install `qrink` or build `qrencodes` with the facade's
-`cli` feature. Both include the full CLI backends. The release workflow uses
+`cli-bin` feature. Both include the full CLI backends. The release workflow uses
 `qrcode-cli` to build `qrencodes` and omits it and the `qrcode-compat`
 migration harness from the crates.io publish list.
 
@@ -277,7 +281,7 @@ There are also parsers and examples for:
 fields. Validate business data separately. For a prepared GS1 Digital Link
 URI, encode the URL directly with `QrCode::new`.
 
-### Retail Digital Links (unreleased)
+### Retail Digital Links
 
 Use `DigitalLink` to build or check a limited set of uncompressed
 [GS1 Digital Link URIs](https://ref.gs1.org/standards/digital-link/uri-syntax/1.7.0/).
@@ -328,7 +332,7 @@ Enable `decode-rqrr` to bridge generated or external grayscale QR images back in
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.3", default-features = false, features = ["decode-rqrr"] }
+qrcode-rs = { version = "2.4", default-features = false, features = ["decode-rqrr"] }
 ```
 
 ```rust
@@ -408,7 +412,7 @@ selects the smallest fitting Micro QR code per input, including batch records.
 Use `-f json` to inspect the chosen version, encoding modes, module width,
 remaining capacity and mask score without printing the input or matrix.
 
-### Check a PNG before writing it (unreleased)
+### Check a PNG before writing it
 
 For single labels and directory or ZIP entries, both commands write 8-bit
 grayscale PNGs when both colors are shades of gray. This preserves every
@@ -441,7 +445,7 @@ cargo run --locked -p qrink -- --gs1-digital-link --verify -f png -o product.png
   'https://example.com/01/09520123456788/10/A%2FB?17=271231'
 ```
 
-### Check a label batch (unreleased)
+### Check a label batch
 
 Use `--batch-check` to render labels in memory and print one JSON object
 per selected input. No labels are written. For a file of retail URLs,
@@ -482,10 +486,11 @@ leave an already written prefix. ZIP and grid each publish a single file.
 
 ### Using qrencodes
 
-The original `qrencodes` command remains available through the `cli` feature:
+From 2.4, use `cli-bin` for `qrencodes` alone. Existing `cli` builds also
+keep the `RqrrDecoder` API.
 
 ```bash
-cargo install qrcode-rs --features cli
+cargo install qrcode-rs --version 2.4.0 --locked --no-default-features --features cli-bin
 ```
 
 Basic usage:
@@ -558,7 +563,7 @@ Supported output formats:
 See the full help with:
 
 ```bash
-cargo run --features cli -- --help
+cargo run --no-default-features --features cli-bin -- --help
 ```
 
 ## More Examples
@@ -604,7 +609,7 @@ cosign verify-blob release-artifact \
 GitHub provenance attestations for crate assets can be verified with:
 
 ```sh
-gh attestation verify qrcode-rs-2.3.1.crate --repo houseme/qrcode-rs
+gh attestation verify qrcode-rs-2.4.0.crate --repo houseme/qrcode-rs
 ```
 
 ## Security

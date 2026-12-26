@@ -6,16 +6,19 @@ in a shell or build pipeline. Both use the same encoding and rendering code.
 
 ## Features
 
-The following capabilities ship in [2.3.1](https://github.com/houseme/qrcode-rs/releases/tag/v2.3.1).
+This guide covers 2.4.0. Both commands support [label checks](#label-checks-in-240)
+for individual PNGs, retail links and batches. Existing 2.3 callers can keep
+the `cli` feature. Use `cli-bin` to build the command without the optional
+`rqrr` adapter.
 
 | Task | Entry point | Limits to keep in mind |
 | --- | --- | --- |
 | Encode data | `QrCode::new`, `with_version`, `new_micro` | Normal QR supports versions 1–40 and L/M/Q/H. Micro M1–M4 have different mode and correction limits. |
 | Render a symbol | `QrCode::render`, templates and renderer crates | Keep a quiet zone of four modules per side for Normal QR and two for Micro. Test the final size, colors and overlays on target devices. |
 | Inspect a symbol | `QrCode::info`, `analyze`, `qrink -f json` | Generation JSON omits the payload and matrix. The mask score describes the symbol pattern and cannot predict scan success. |
-| Process structured data | WiFi, vCard and GS1 helpers | `for_gs1` writes first-position FNC1. The GS1 parser tolerates unknown or short fields. Encode a prepared Digital Link URI as a regular URL. |
+| Process structured data | WiFi, vCard and GS1 helpers | `for_gs1` writes first-position FNC1. The element-string parser tolerates unknown or short fields. Use `DigitalLink` for the supported retail URI subset. |
 | Scan images | `decode-rxing`, `qrink decode` | Scan Normal and Micro QR, inspect individual failures and explicitly reassemble Structured Append fragments. Preserve raw bytes for binary data. |
-| Generate batches | `QrCode::batch`, `par_batch`, `qrink --batch` | The CLI reads lines, CSV, JSON or JSONL and produces a directory, ZIP or PNG grid. A directory can retain earlier files if a later write fails. |
+| Generate batches | `QrCode::batch`, `par_batch`, `qrink --batch`, `--batch-check` | The CLI reads lines, CSV, JSON or JSONL and produces a directory, ZIP or PNG grid. A directory can retain earlier files if a later write fails. |
 
 ## Quick Start
 
@@ -49,7 +52,7 @@ credentials or access tokens.
 ## Running on small machines
 
 For a single CPU and 512 MiB of RAM, start with one label at a time.
-On an x86_64 Linux Spot instance of that size, the preceding development
+On an x86_64 Linux Spot instance of that size, a development
 build passed 19 scan tests and 16 CLI tests per binary. We built the release
 binaries on a separate machine. This was a short runtime check. It sets
 neither a minimum RAM requirement nor a sustained throughput guarantee.
@@ -66,13 +69,12 @@ neither a minimum RAM requirement nor a sustained throughput guarantee.
 | Scan a packed camera frame | `qrcode-decode` with `rxing` and a borrowed `GrayPixels` view. This requires Rust `std`. |
 
 For example, this application dependency enables direct grayscale scanning
-without a PNG/JPEG codec. In the development checkout the only other
-package in its build and runtime graph is `qrcode-core`. Published 2.3.1
-has additional scanner dependencies.
+without a PNG/JPEG codec. In 2.4 the only other package in the build
+and runtime graph is `qrcode-core`.
 
 ```toml
 [dependencies]
-qrcode-decode = { version = "2.3", features = ["rxing"] }
+qrcode-decode = { version = "2.4", features = ["rxing"] }
 ```
 
 Supply one tightly packed byte per pixel, without row padding. A 640×480
@@ -100,19 +102,19 @@ printf 'first\nsecond\n' | qrink --batch - -f svg --batch-pack zip -o labels.zip
   does not limit total process memory. Check image dimensions before allocating
   buffers in your own application.
 - On one core, leave `--parallel` off. Prefer separate labels or a ZIP to a
-  large grid. Reserve temporary disk space for directory batches in the
-  development build. In Rust, consume `QrCode::stream` incrementally.
+  large grid. Reserve temporary disk space for parallel or verified
+  directory batches. In Rust, consume `QrCode::stream` incrementally.
 - For existing modules, use `qrcode_image::render_luma` for grayscale.
-  The development CLI automatically uses one channel for neutral colors
+  The CLI automatically uses one channel for neutral colors
   on individual PNGs. Color and grid PNGs use four channels.
 
-## In development
+## Label checks in 2.4.0
 
-The working tree adds `--verify` for single and batch PNGs in both
-command-line tools. It scans the final PNG before writing and requires
-one standalone symbol per label matching the input bytes, version and
-correction level. Grid checks read each occupied cell independently.
-If verification fails, stdout stays empty and any existing file is preserved.
+Use `--verify` for single and batch PNGs in either command. It scans the
+final PNG before writing and requires one standalone symbol per label
+matching the input bytes, version and correction level. Grid checks read each occupied cell independently.
+During generation, verification failure prevents publication and leaves
+existing labels intact. In check mode, stdout carries the JSONL report.
 Test printed labels and target devices separately.
 
 Use `parse::gs1::DigitalLink` to build or parse a retail HTTPS link offline.
@@ -171,7 +173,8 @@ The [README](https://github.com/houseme/qrcode-rs#feature-flags) lists more opti
 | `decode-rqrr` | No | Independent `rqrr` adapter for Normal QR |
 | `decode-rxing` | No | Built-in QR scanner for Normal, Micro and Structured Append images |
 | `parallel` | No | Ordered parallel batch encoding with Rayon |
-| `cli` | No | Build `qrencodes`, which shares the `qrink` commands |
+| `cli-bin` | No | Build `qrencodes` with the built-in scanner (2.4) |
+| `cli` | No | Build `qrencodes` and retain the 2.3 `decode-rqrr` API |
 | `compat-1x` | No | 1.x facade API during the 2.0 migration |
 
 ## Modules

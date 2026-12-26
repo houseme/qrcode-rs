@@ -15,7 +15,7 @@ inversion and no backend retry chain. The new 2.2 backend error type is
 Existing published rqrr APIs, no_std default behavior and text/JSON/raw output
 contracts remain separate and unchanged.
 
-## Standalone scanner in the development checkout
+## Standalone scanner in 2.4.0
 
 The standalone `rxing` feature now requires only `std` and `qrcode-core`.
 The private geometry uses the actual `f32` coordinate type, size checks

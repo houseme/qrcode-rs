@@ -20,7 +20,7 @@ conventions used in this repository.
 ```
 src/
   lib.rs        # qrcode-rs facade: QrCode, builder, streams, re-exports
-  bin/          # qrencodes CLI (behind the `cli` feature)
+  bin/          # qrencodes CLI (behind `cli-bin`, also enabled by `cli`)
 crates/
   qrcode-core/  # encoding core, traits, module views, plugin contracts
   qrcode-render/# shared render traits, text/unicode/ansi/image helpers
@@ -53,7 +53,8 @@ workspace feature unification.
 | `decode-rxing` | Built-in scanner with image support. For raw frames use `qrcode-decode` with `rxing`. |
 | `decode-rqrr` | decoder adapter through `rqrr`        |
 | `compat-1x` | transitional 1.x facade compatibility  |
-| `cli`     | the `qrencodes` binary (`clap`-based)    |
+| `cli-bin` | the `qrencodes` binary (`clap`-based) |
+| `cli` | `cli-bin` and `decode-rqrr` for compatibility |
 
 `default = ["std", "image", "svg", "pic", "eps", "html", "pdf"]`. Keep optional
 dependencies behind their corresponding features. Check the resolved graphs

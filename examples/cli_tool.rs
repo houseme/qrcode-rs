@@ -1,8 +1,8 @@
 //! A minimal programmatic QR generator using `clap` (mirrors the `qrencodes` CLI).
 //!
-//! Requires the `cli` feature (which provides `clap`).
+//! Requires `cli-bin` or `cli` for `clap`.
 //!
-//! Run: `cargo run --example cli_tool --features cli -- "hello"`
+//! Run: `cargo run --example cli_tool --features cli-bin -- "hello"`
 
 use clap::Parser;
 use qrcode_rs::QrCode;

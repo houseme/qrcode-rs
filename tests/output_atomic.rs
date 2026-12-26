@@ -1,6 +1,6 @@
 //! Atomic output behavior shared by the CLI's file-writing paths.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "cli-bin")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -6,19 +6,18 @@ bitstream parsing, and optional `rqrr` and `rxing` image adapters.
 
 ```toml
 [dependencies]
-qrcode-decode = "2.0"
+qrcode-decode = "2.4"
 ```
 
 ## Scan a raw frame
 
 Enable just `rxing` when your camera or application already provides
-grayscale pixels. In this checkout the scanner uses only Rust `std` and
-`qrcode-core`. The 2.3.1 release still pulls additional numeric and error
-formatting dependencies.
+grayscale pixels. In 2.4 this scanner requires only Rust `std` and
+`qrcode-core`.
 
 ```toml
 [dependencies]
-qrcode-decode = { version = "2.3", features = ["rxing"] }
+qrcode-decode = { version = "2.4", features = ["rxing"] }
 ```
 
 ```rust

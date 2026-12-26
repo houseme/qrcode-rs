@@ -1,6 +1,6 @@
 //! Image command integration for Normal, Micro, binary, and Structured Append QR.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "cli-bin")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

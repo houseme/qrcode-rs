@@ -1,6 +1,6 @@
 //! Stdout pipe termination and error-origin behavior.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "cli-bin")]
 
 use std::fs;
 use std::io::Write;

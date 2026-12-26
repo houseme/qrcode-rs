@@ -1,6 +1,6 @@
 //! Competing CLI generation and validation inputs.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "cli-bin")]
 
 use std::process::Command;
 

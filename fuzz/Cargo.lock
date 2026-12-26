@@ -40,9 +40,9 @@ checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
 
 [[package]]
 name = "cc"
-version = "1.15.0"
+version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
+checksum = "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -129,9 +129,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libfuzzer-sys"
@@ -197,17 +197,17 @@ dependencies = [
 
 [[package]]
 name = "pxfm"
-version = "0.2.2"
+version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
+checksum = "26c301690eb006f320690710c034b16ae9951e083276b5c0adc6dce26be3d1ae"
 
 [[package]]
 name = "qrcode-core"
-version = "2.3.1"
+version = "2.4.0"
 
 [[package]]
 name = "qrcode-decode"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "image",
  "qrcode-core",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-eps"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-html"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-image"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "image",
  "qrcode-core",
@@ -240,11 +240,11 @@ dependencies = [
 
 [[package]]
 name = "qrcode-parse"
-version = "2.3.1"
+version = "2.4.0"
 
 [[package]]
 name = "qrcode-pdf"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-pic"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -260,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-render"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "image",
  "qrcode-core",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-rs"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "image",
  "qrcode-core",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "qrcode-svg"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "qrcode-core",
  "qrcode-render",
@@ -326,15 +326,15 @@ checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zune-core"
-version = "0.5.5"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
 
 [[package]]
 name = "zune-jpeg"
-version = "0.5.17"
+version = "0.5.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
 dependencies = [
  "zune-core",
 ]

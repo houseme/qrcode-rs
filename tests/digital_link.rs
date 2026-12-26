@@ -1,6 +1,6 @@
 //! Offline GS1 Digital Link generation through the shared CLI.
 
-#![cfg(feature = "cli")]
+#![cfg(feature = "cli-bin")]
 
 use std::fs;
 use std::path::Path;

@@ -7,14 +7,14 @@ the decode-side companion to the structured payload helpers in
 
 ```toml
 [dependencies]
-qrcode-parse = "2.0"
+qrcode-parse = "2.4"
 ```
 
 For encoding and parsing without image codecs, disable the facade defaults.
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.3", default-features = false }
+qrcode-rs = { version = "2.4", default-features = false }
 ```
 
 ## Features
@@ -30,7 +30,7 @@ qrcode-rs = { version = "2.3", default-features = false }
 - `gs1` provides tolerant element-string parsing through `Gs1Result` and
   separate offline retail URI checks through `DigitalLink`.
 
-## GS1 retail links (unreleased)
+## GS1 retail links
 
 ```rust
 use qrcode_parse::gs1::DigitalLink;

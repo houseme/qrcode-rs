@@ -36,9 +36,9 @@
 
 extern crate alloc;
 
-#[cfg(feature = "cli")]
+#[cfg(feature = "cli-bin")]
 mod cli;
-#[cfg(feature = "cli")]
+#[cfg(feature = "cli-bin")]
 #[doc(hidden)]
 pub use cli::main as cli_main;
 
