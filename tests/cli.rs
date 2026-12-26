@@ -44,6 +44,193 @@ fn stored_zip_entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
 }
 
 #[test]
+fn batch_check_reports_all_selected_records_in_order_without_values() {
+    let good = "https://example.com/01/09520123456788/10/private";
+    let bad = "https://example.com/01/09520123456789/10/private";
+    for (format, input, positions) in [
+        ("lines", format!("\n{good}\n{bad}\n\n{good}\n{bad}\n"), [2, 3, 5, 6]),
+        ("csv", format!("\n{good},\"a\nb\"\n{bad},b\n{good},c\n{bad},d"), [2, 4, 5, 6]),
+        ("jsonl", format!("{{}}\n\"{good}\"\n{{\"text\":42}}\n\n\"{good}\"\n{{bad"), [2, 3, 5, 6]),
+        ("json", format!(r#"[{{}},"{good}",42,"",{{"text":"{good}"}},"{bad}"]"#), [2, 3, 5, 6]),
+    ] {
+        let mut reports = Vec::new();
+        for parallel in [false, true] {
+            let mut command = bin();
+            command.args([
+                "--batch",
+                "-",
+                "--batch-format",
+                format,
+                "--batch-check",
+                "--gs1-digital-link",
+                "--verify",
+                "-f",
+                "png",
+                "--size",
+                "4",
+            ]);
+            if parallel {
+                command.arg("--parallel");
+            }
+            let mut child =
+                command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+            let result = child.wait_with_output().unwrap();
+            assert_eq!(result.status.code(), Some(1));
+            let error = String::from_utf8(result.stderr).unwrap();
+            assert!(error.contains("2 of 4"), "{format}: {error}");
+            let report = String::from_utf8(result.stdout).unwrap();
+            for value in ["private", "0952012345678", "example.com"] {
+                assert!(!report.contains(value) && !error.contains(value));
+            }
+            assert_eq!(report.lines().count(), 4);
+            for (i, row) in report.lines().enumerate() {
+                let item: serde_json::Value = serde_json::from_str(row).unwrap();
+                assert_eq!(item["record"], i + 1);
+                assert_eq!(item[if format == "json" { "item" } else { "line" }], positions[i]);
+                assert_eq!(item["ok"], i % 2 == 0);
+                assert_eq!(item["file"], format!("qr-{:04}.png", i + 1));
+                assert_eq!(item["error"].is_string(), i % 2 == 1);
+            }
+            reports.push(report);
+        }
+        assert_eq!(reports[0], reports[1]);
+    }
+}
+
+#[test]
+fn batch_check_recovers_after_bad_utf8_in_independent_records() {
+    let dir = temporary_directory("batch_utf8");
+    let input = dir.join("records");
+    for (format, bytes) in
+        [("lines", &b"first\n\nprivate\xff\nlast"[..]), ("jsonl", &b"\"first\"\r\n\r\n\"private\xff\"\r\n\"last\""[..])]
+    {
+        std::fs::write(&input, bytes).unwrap();
+        for parallel in [false, true] {
+            let mut command = bin();
+            command.arg("--batch").arg(&input).args(["--batch-format", format, "--batch-check", "-f", "svg"]);
+            if parallel {
+                command.arg("--parallel");
+            }
+            let result = command.output().unwrap();
+            let error = String::from_utf8(result.stderr).unwrap();
+            assert_eq!(result.status.code(), Some(1));
+            assert!(error.contains("1 of 3"), "{error}");
+            let report = String::from_utf8(result.stdout).unwrap();
+            assert!(!report.contains("private") && !error.contains("private"));
+            let rows: Vec<serde_json::Value> = report.lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+            assert_eq!(rows.len(), 3);
+            assert_eq!(rows[1]["line"], 3);
+            assert!(rows[1]["error"].as_str().unwrap().contains("UTF-8"));
+            assert_eq!(rows[2]["line"], 4);
+            assert_eq!(rows[2]["record"], 3);
+            assert_eq!(rows[2]["ok"], true);
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn checked_batches_keep_the_first_bad_label_and_publish_nothing() {
+    let dir = temporary_directory("checked_failure");
+    let input = dir.join("records");
+    let good = "https://example.com/01/09520123456788";
+    std::fs::write(&input, format!("{}\n{good}/10/secret%\n{good}?17=991332\n", format!("{good}\n").repeat(66)))
+        .unwrap();
+    for pack in ["directory", "zip", "grid"] {
+        let path = dir.join(pack);
+        let existing = if pack == "directory" {
+            std::fs::create_dir(&path).unwrap();
+            path.join("qr-0001.png")
+        } else {
+            path.clone()
+        };
+        std::fs::write(&existing, b"unchanged").unwrap();
+        for parallel in [false, true] {
+            let mut command = bin();
+            command
+                .args(["--batch"])
+                .arg(&input)
+                .args(["--gs1-digital-link", "--batch-pack", pack, "-f", "png", "--size", "3", "-o"])
+                .arg(&path);
+            if parallel {
+                command.arg("--parallel");
+            }
+            let result = command.output().unwrap();
+            assert_eq!(result.status.code(), Some(1));
+            assert!(result.stdout.is_empty());
+            let error = String::from_utf8(result.stderr).unwrap();
+            assert!(error.contains("record 67 (line 68)") && error.contains("invalid 10"), "{error}");
+            assert!(!error.contains("secret"));
+            assert_eq!(std::fs::read(&existing).unwrap(), b"unchanged");
+            if pack == "directory" {
+                assert_eq!(std::fs::read_dir(&path).unwrap().count(), 1);
+            }
+        }
+    }
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn verified_micro_labels_match_unchecked_outputs_in_every_package() {
+    let dir = temporary_directory("verified_micro");
+    let input = dir.join("records");
+    std::fs::write(&input, "12345\nA\n12345\na\n12345678901234567890\n").unwrap();
+    for pack in ["directory", "zip", "grid"] {
+        let mut results = Vec::new();
+        for (verify, parallel) in [(false, false), (true, false), (true, true)] {
+            let output = dir.join(format!("{pack}-{verify}-{parallel}"));
+            let mut command = bin();
+            command
+                .arg("--batch")
+                .arg(&input)
+                .args(["--batch-pack", pack, "--micro", "-e", "L", "--invert", "-f", "png", "-o"])
+                .arg(&output);
+            if verify {
+                command.arg("--verify");
+            }
+            if parallel {
+                command.arg("--parallel");
+            }
+            let result = command.output().unwrap();
+            assert!(result.status.success(), "{pack}: {}", String::from_utf8_lossy(&result.stderr));
+            let files = if pack == "directory" {
+                (1..=5).map(|n| std::fs::read(output.join(format!("qr-{n:04}.png"))).unwrap()).collect::<Vec<_>>()
+            } else {
+                vec![std::fs::read(output).unwrap()]
+            };
+            results.push(files);
+        }
+        assert!(results[0] == results[1] && results[0] == results[2], "{pack}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn verified_sheet_budget_includes_unused_cells_before_publication() {
+    let dir = temporary_directory("grid_budget");
+    let input = dir.join("records");
+    let output = dir.join("sheet.png");
+    std::fs::write(&input, "a\n").unwrap();
+    std::fs::write(&output, "original").unwrap();
+    // Empty cells count toward both the total area and the decoded side length.
+    for (columns, size, message) in [("2", "100", "pixel limit"), ("1200", "1", "side limit")] {
+        let result = bin()
+            .arg("--batch")
+            .arg(&input)
+            .args(["--batch-pack", "grid", "--grid-columns", columns, "-f", "png", "--size", size, "--verify", "-o"])
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains(message));
+        assert_eq!(std::fs::read(&output).unwrap(), b"original");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn json_describes_the_encoded_symbol_without_disclosing_the_payload() {
     for (args, kind, number, width, mode) in [
         (vec!["--micro", "-e", "L", "12345"], "micro", 1, 11, "Numeric"),
@@ -180,6 +367,29 @@ fn png_to_file_is_valid_png() {
     let bytes = std::fs::read(&path).unwrap();
     // PNG signature: 89 50 4E 47 0D 0A 1A 0A
     assert_eq!(&bytes[..8], &[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+}
+
+#[test]
+fn verify_preserves_png_bytes_after_text_stdin_normalization() {
+    let cases: &[(&str, &[&str])] = &[("中文标签", &[]), ("12345", &["--micro", "-e", "L", "--invert"]), ("", &[])];
+    for &(text, options) in cases {
+        let baseline = bin().args(["-f", "png", text]).args(options).output().unwrap();
+        assert!(baseline.status.success(), "{}", String::from_utf8_lossy(&baseline.stderr));
+        assert!(baseline.stdout.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        let mut child = bin()
+            .args(["-f", "png", "--verify"])
+            .args(options)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        write!(child.stdin.take().unwrap(), "{text}\r\n").unwrap();
+        let verified = child.wait_with_output().unwrap();
+        assert!(verified.status.success(), "{}", String::from_utf8_lossy(&verified.stderr));
+        assert!(verified.stdout == baseline.stdout, "changed PNG for {text:?}");
+    }
 }
 
 #[test]

@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
 use std::fs::File;
-use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
+use std::io::{BufRead, BufReader, BufWriter, IsTerminal, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
@@ -13,6 +13,7 @@ mod atomic_output;
 mod image_commands;
 
 use atomic_output::AtomicOutputFile;
+use image_commands::{DEFAULT_MAX_PIXELS, validate_image};
 
 use crate::batch::{BatchEntry, BatchGridOptions, BatchOutput, BatchPackError, ZipBytesWriter, ZipCompression};
 use crate::{Color, EcLevel, QrCode, QrSymbol, Version};
@@ -23,7 +24,7 @@ use serde::Deserialize;
 
 const MAX_PNG_SIDE: u64 = 65_535;
 const MAX_PNG_PIXELS: u64 = 268_435_456;
-const ZIP_PARALLEL_CHUNK_SIZE: usize = 64;
+const BATCH_CHUNK_SIZE: usize = 64;
 
 fn cli_name() -> &'static str {
     if std::env::args_os().next().is_some_and(|arg| Path::new(&arg).file_stem() == Some("qrink".as_ref())) {
@@ -50,6 +51,12 @@ struct Cli {
     /// Output format.
     #[arg(short, long, value_enum, default_value_t = Format::Unicode)]
     format: Format,
+    /// Scan each final PNG or grid cell before writing (-f png only).
+    #[arg(long)]
+    verify: bool,
+    /// Check each retail HTTPS link (GS1 fields 01, 10, 21 and 17) before Normal QR encoding.
+    #[arg(long)]
+    gs1_digital_link: bool,
     /// Error correction level: L, M, Q or H.
     #[arg(short = 'e', long, default_value = "M", value_parser = parse_ec_level)]
     ec_level: EcLevel,
@@ -77,6 +84,9 @@ struct Cli {
     /// Generate QR codes from non-empty records in `<FILE>` (`-` reads stdin).
     #[arg(long, value_name = "FILE")]
     batch: Option<PathBuf>,
+    /// Check labels without publishing them. Write one JSON result per selected record to stdout.
+    #[arg(long, requires = "batch", conflicts_with = "output")]
+    batch_check: bool,
     /// Batch record format.
     #[arg(long, value_enum, default_value_t = BatchFormat::Lines)]
     batch_format: BatchFormat,
@@ -240,7 +250,16 @@ fn path_error(operation: &'static str, path: &Path, source: impl Into<Box<dyn Er
     Box::new(FilePathError { operation, path: path.to_owned(), source: source.into() })
 }
 
-fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
+fn run(mut cli: Cli) -> Result<(), Box<dyn Error>> {
+    if cli.gs1_digital_link && (cli.micro || cli.qr_version.is_some_and(Version::is_micro) || cli.command.is_some()) {
+        return Err("--gs1-digital-link requires Normal QR generation without validate or decode".into());
+    }
+    if cli.verify && (!matches!(cli.format, Format::Png) || cli.command.is_some()) {
+        return Err("--verify requires PNG generation (-f png) without validate or decode".into());
+    }
+    if cli.batch_check && cli.batch_pack != BatchPack::Directory {
+        return Err("--batch-check checks individual labels without ZIP or grid packaging".into());
+    }
     if cli.batch.is_some() && cli.text.is_some() {
         return Err("--batch cannot be used together with TEXT".into());
     }
@@ -278,25 +297,16 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
         return Err("--batch-pack grid requires --format png".into());
     }
 
-    let quiet_zone = !cli.no_quiet_zone;
-    let batch = cli.batch.is_some();
-    if batch && cli.output.is_none() {
-        return Err("batch mode requires --output <DIR|FILE>".into());
+    if cli.batch.is_some() {
+        render_batch(&cli)?;
+        return Ok(());
     }
-    if batch {
-        let written = render_batch(&cli, quiet_zone)?;
-        if written == 0 {
-            return Err("no non-empty input records found".into());
-        }
-    } else {
-        let data = match &cli.input {
-            Some(path) => read_binary_input(path)?,
-            None => read_single_input(&cli)?.into_bytes(),
-        };
-        let bytes = render_one(&data, &cli, quiet_zone)?;
-        write_output(&cli, &bytes, 0, false)?;
-    }
-    Ok(())
+    let data = match (cli.input.as_deref(), cli.text.take()) {
+        (Some(path), _) => read_binary_input(path)?,
+        (None, Some(text)) => text.into_bytes(),
+        (None, None) => read_stdin()?.into_bytes(),
+    };
+    write_output(&cli, &render_one(data, &cli)?)
 }
 
 fn run_command(command: &Command) -> Result<(), Box<dyn Error>> {
@@ -338,87 +348,259 @@ fn read_binary_input(path: &Path) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(data)
 }
 
-fn read_single_input(cli: &Cli) -> Result<String, Box<dyn Error>> {
-    if let Some(text) = &cli.text {
-        return Ok(text.clone());
-    }
-    if std::io::stdin().is_terminal() {
-        return Err("no input: pass TEXT or pipe data via stdin".into());
-    }
-    read_stdin()
+#[derive(Debug)]
+struct BatchRecord {
+    // Physical starting line, or the original JSON item before filtering.
+    source: usize,
+    // Recoverable field errors can be reported in order by --batch-check.
+    text: Result<String, String>,
 }
 
-fn render_batch(cli: &Cli, quiet_zone: bool) -> Result<usize, Box<dyn Error>> {
-    if cli.batch_pack == BatchPack::Grid {
-        return render_batch_grid(cli, quiet_zone);
+impl BatchRecord {
+    fn selected(source: usize, field: Result<Option<String>, Box<dyn Error>>) -> Option<Self> {
+        field.transpose().map(|text| Self { source, text: text.map_err(|error| error.to_string()) })
     }
-    if cli.batch_pack == BatchPack::Zip {
-        return render_batch_zip(cli, quiet_zone);
-    }
+}
 
-    if cli.parallel || cli.batch_format == BatchFormat::Json {
-        let inputs = read_inputs(cli)?;
-        let count = inputs.len();
-        if cli.parallel {
-            let rendered = render_many_parallel(&inputs, cli, quiet_zone)?;
-            for (index, bytes) in rendered.into_iter().enumerate() {
-                write_output(cli, &bytes, index, true)?;
-            }
-        } else {
-            for (index, text) in inputs.into_iter().enumerate() {
-                let bytes = render_one(&text, cli, quiet_zone)?;
-                write_output(cli, &bytes, index, true)?;
-            }
+fn record_error(cli: &Cli, index: usize, source: usize, error: impl fmt::Display) -> Box<dyn Error> {
+    let unit = if cli.batch_format == BatchFormat::Json { "JSON item" } else { "line" };
+    format!("batch record {} ({unit} {source}): {error}", index + 1).into()
+}
+
+fn render_batch(cli: &Cli) -> Result<usize, Box<dyn Error>> {
+    if cli.batch_check {
+        return check_batch(cli);
+    }
+    let output = cli.output.as_deref().ok_or("batch mode requires --output <DIR|FILE>")?;
+    match cli.batch_pack {
+        BatchPack::Grid => render_batch_grid(cli, output),
+        BatchPack::Zip => render_batch_zip(cli, output),
+        BatchPack::Directory => render_directory(cli, Path::new(output)),
+    }
+}
+
+// Retain only one ordered chunk of results. The consumer runs on the input
+// thread so rayon scheduling cannot change diagnostics or publication order.
+fn process_batch<T: Send>(
+    cli: &Cli,
+    process: impl Fn(String) -> Result<T, Box<dyn Error>> + Sync,
+    mut emit: impl FnMut(usize, usize, Result<T, String>) -> Result<(), Box<dyn Error>>,
+) -> Result<usize, Box<dyn Error>> {
+    let mut index = 0;
+    let work = |record: BatchRecord| {
+        let result = record.text.and_then(|text| process(text).map_err(|err| err.to_string()));
+        (record.source, result)
+    };
+    let mut publish = |(source, result)| {
+        emit(index, source, result).map_err(|e| record_error(cli, index, source, e))?;
+        index += 1;
+        Ok(())
+    };
+    if !cli.parallel {
+        return for_each_batch_payload(cli, |record| publish(work(record)));
+    }
+    // Use the largest possible version to limit concurrent raster buffers.
+    let chunk_size = if cli.format == Format::Png && cli.batch_pack != BatchPack::Grid {
+        let modules = cli.qr_version.map_or(if cli.micro { 17 } else { 177 }, |v| v.width() as u64);
+        let side = (modules + 8) * u64::from(cli.size);
+        let pixels = side.saturating_mul(side).max(1);
+        (DEFAULT_MAX_PIXELS / pixels).clamp(1, BATCH_CHUNK_SIZE as u64) as usize
+    } else {
+        BATCH_CHUNK_SIZE
+    };
+    let mut pending = Vec::with_capacity(chunk_size);
+    let mut flush = |chunk: &mut Vec<BatchRecord>| -> Result<(), Box<dyn Error>> {
+        if chunk.is_empty() {
+            return Ok(());
         }
-        return Ok(count);
-    }
-
-    let Some(path) = &cli.batch else {
-        return Ok(0);
+        for result in chunk.par_drain(..).map(work).collect::<Vec<_>>() {
+            publish(result)?;
+        }
+        Ok(())
     };
-    let mut written = 0;
-    let mut source = open_record_source(path)?;
-    let mut line_no = 0;
-    let mut line = String::new();
-    while let Some(text) = read_batch_payload(&mut *source, &mut line, &mut line_no, cli)? {
-        let bytes = render_one(&text, cli, quiet_zone)?;
-        write_output(cli, &bytes, written, true)?;
-        written += 1;
-    }
-    Ok(written)
-}
-
-fn render_batch_grid(cli: &Cli, quiet_zone: bool) -> Result<usize, Box<dyn Error>> {
-    let Some(output) = &cli.output else {
-        return Err("batch mode requires --output <DIR|FILE>".into());
-    };
-    let mut entries = Vec::new();
-    let mut pending = Vec::with_capacity(if cli.parallel { ZIP_PARALLEL_CHUNK_SIZE } else { 0 });
-    let input_result = for_each_batch_payload(cli, |text| {
-        if cli.parallel {
-            pending.push(text);
-            if pending.len() == ZIP_PARALLEL_CHUNK_SIZE {
-                encode_grid_chunk(&mut pending, &mut entries, cli, quiet_zone)?;
+    // Legacy parallel directories give input errors priority over earlier
+    // render errors. Other modes stop at the first error in record order.
+    let parse_first =
+        cli.batch_pack == BatchPack::Directory && !cli.batch_check && !cli.verify && !cli.gs1_digital_link;
+    let mut deferred_error = None;
+    let input = for_each_batch_payload(cli, |record| {
+        if deferred_error.is_none() {
+            pending.push(record);
+            if pending.len() == chunk_size {
+                match flush(&mut pending) {
+                    Err(error) if parse_first => deferred_error = Some(error),
+                    result => return result,
+                }
             }
-        } else {
-            entries.push(BatchEntry::new("", encode_grid_symbol(&text, cli, quiet_zone)?));
         }
         Ok(())
     });
-    encode_grid_chunk(&mut pending, &mut entries, cli, quiet_zone)?;
-    input_result?;
-    if entries.is_empty() {
-        return Err("no non-empty input records found".into());
+    if parse_first && input.is_err() {
+        return input;
     }
-    let count = entries.len();
-    let bytes = encode_png_grid(BatchOutput::from_entries(entries), cli, quiet_zone)?;
+    if let Some(error) = deferred_error {
+        return Err(error);
+    }
+    flush(&mut pending)?;
+    input
+}
+
+fn check_batch(cli: &Cli) -> Result<usize, Box<dyn Error>> {
+    use serde::ser::{SerializeMap, Serializer};
+    let location = if cli.batch_format == BatchFormat::Json { "item" } else { "line" };
+    let mut failures = 0;
+    let mut stdout = BufWriter::new(std::io::stdout().lock());
+    let checked = process_batch(
+        cli,
+        |text| render_one(text, cli).map(drop),
+        |index, source, result| {
+            let mut serializer = serde_json::Serializer::new(&mut stdout);
+            let mut report = serializer.serialize_map(None)?;
+            if let Err(message) = &result {
+                failures += 1;
+                report.serialize_entry("error", message)?;
+            }
+            report.serialize_entry("file", &batch_file_name(index, cli.format))?;
+            report.serialize_entry(location, &source)?;
+            report.serialize_entry("ok", &result.is_ok())?;
+            report.serialize_entry("record", &(index + 1))?;
+            report.end()?;
+            writeln!(stdout)?;
+            Ok(())
+        },
+    );
+    stdout.flush()?;
+    let count = checked?;
+    if failures > 0 {
+        return Err(format!("{failures} of {count} batch labels failed validation").into());
+    }
+    Ok(count)
+}
+
+fn render_directory(cli: &Cli, dir: &Path) -> Result<usize, Box<dyn Error>> {
+    let sequential = !cli.parallel && !cli.verify && !cli.gs1_digital_link;
+    if sequential && cli.batch_format != BatchFormat::Json {
+        return process_batch(
+            cli,
+            |text| render_one(text, cli),
+            |index, _, result| {
+                let bytes = result?;
+                write_label(dir, cli.format, index, |out| out.write_all(&bytes))
+            },
+        );
+    }
+
+    // The spool lives for one invocation. Store the location and length
+    // next to each rendered label instead of retaining a per-label index.
+    let file = atomic_output::staging_file().map_err(|e| format!("create batch staging file: {e}"))?;
+    let mut spool = BufWriter::new(file);
+    let mut stage = |source: usize, bytes: &[u8]| -> std::io::Result<()> {
+        spool.write_all(&source.to_ne_bytes())?;
+        spool.write_all(&bytes.len().to_ne_bytes())?;
+        spool.write_all(bytes)
+    };
+
+    let mut render_error = None;
+    let count = if sequential {
+        // Unchecked sequential JSON publishes a successful prefix only
+        // after the entire document has parsed, even on a later render error.
+        let mut staged = 0;
+        for_each_batch_payload(cli, |record| {
+            if render_error.is_some() {
+                return Ok(());
+            }
+            match render_one(record.text?, cli) {
+                Ok(bytes) => {
+                    stage(record.source, &bytes).map_err(|e| record_error(cli, staged, record.source, e))?;
+                    staged += 1;
+                }
+                Err(error) => render_error = Some(record_error(cli, staged, record.source, error)),
+            }
+            Ok(())
+        })?;
+        staged
+    } else {
+        process_batch(
+            cli,
+            |text| render_one(text, cli),
+            |_, source, result| stage(source, &result?).map_err(Into::into),
+        )?
+    };
+    let mut file = spool.into_inner().map_err(|err| err.into_error())?;
+    file.rewind()?;
+    let mut reader = BufReader::new(file);
+    for index in 0..count {
+        let mut word = [0; size_of::<usize>()];
+        reader.read_exact(&mut word)?;
+        let source = usize::from_ne_bytes(word);
+        reader.read_exact(&mut word)?;
+        let len = usize::from_ne_bytes(word) as u64;
+        write_label(dir, cli.format, index, |output| {
+            let mut label = reader.by_ref().take(len);
+            if std::io::copy(&mut label, output)? != len {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            Ok(())
+        })
+        .map_err(|e| record_error(cli, index, source, e))?;
+    }
+    match render_error {
+        Some(error) => Err(error),
+        None => Ok(count),
+    }
+}
+
+fn render_batch_grid(cli: &Cli, output: &str) -> Result<usize, Box<dyn Error>> {
+    let mut entries = Vec::new();
+    let mut expected = Vec::new();
+    let mut cell_pixels = 0;
+    let limit = if cli.verify { DEFAULT_MAX_PIXELS } else { qrcode_render::MAX_BUFFER_BYTES as u64 / 4 };
+    let count = process_batch(
+        cli,
+        |text| {
+            let code = encode_symbol(text.as_bytes(), cli)?;
+            let pixels = validate_png_size(&code, cli)?;
+            Ok((code, pixels, text))
+        },
+        |index, source, result| {
+            let (code, pixels, text) = result?;
+            cell_pixels = cell_pixels.max(pixels);
+            if (index + 1) as u64 > limit / cell_pixels {
+                return Err("PNG grid dimensions exceed resource limits".into());
+            }
+            entries.push(BatchEntry::new("", code));
+            if cli.verify {
+                expected.push((source, text));
+            }
+            Ok(())
+        },
+    )?;
+    if cli.verify {
+        let columns = crate::batch::grid_columns(cli.grid_columns, count)?;
+        let rows = count.div_ceil(columns);
+        if columns.max(rows) as u64 > u64::from(image_commands::MAX_IMAGE_SIDE) / cell_pixels.isqrt() {
+            return Err("PNG grid verification exceeds the side limit".into());
+        }
+        if columns.saturating_mul(rows) as u64 > limit / cell_pixels {
+            return Err("PNG grid verification exceeds the pixel limit".into());
+        }
+    }
+    let codes = BatchOutput::from_entries(entries);
+    let bytes = encode_png_grid(&codes, cli)?;
+    if cli.verify {
+        image_commands::verify_grid(&bytes, &codes, &expected, cli)?;
+    }
     atomic_output::write(Path::new(output), &bytes)
         .map_err(|error| path_error("write output file", Path::new(output), error))?;
     eprintln!("wrote {output}");
     Ok(count)
 }
 
-fn encode_symbol(data: &[u8], cli: &Cli) -> crate::QrResult<QrCode> {
+fn encode_symbol(data: &[u8], cli: &Cli) -> Result<QrCode, Box<dyn Error>> {
+    if cli.gs1_digital_link {
+        let uri = std::str::from_utf8(data).map_err(|_| "--gs1-digital-link requires a UTF-8 URI")?;
+        crate::parse::gs1::DigitalLink::parse(uri).map_err(|error| format!("--gs1-digital-link: {error}"))?;
+    }
     let mut builder = QrCode::builder(data).ec_level(cli.ec_level).micro(cli.micro);
     if cli.input.is_some() {
         builder = builder.force_mode(crate::Mode::Byte);
@@ -426,151 +608,74 @@ fn encode_symbol(data: &[u8], cli: &Cli) -> crate::QrResult<QrCode> {
     if let Some(version) = cli.qr_version {
         builder = builder.version(version);
     }
-    builder.build()
+    Ok(builder.build()?)
 }
 
-fn encode_grid_symbol(text: &str, cli: &Cli, quiet_zone: bool) -> Result<QrCode, Box<dyn Error>> {
-    let code = encode_symbol(text.as_bytes(), cli)?;
-    validate_png_size(&code, cli.size, quiet_zone)?;
-    Ok(code)
-}
-
-fn encode_grid_chunk(
-    pending: &mut Vec<String>,
-    entries: &mut Vec<BatchEntry<QrCode>>,
-    cli: &Cli,
-    quiet_zone: bool,
-) -> Result<(), Box<dyn Error>> {
-    if pending.is_empty() {
-        return Ok(());
-    }
-    let results = pending
-        .par_iter()
-        .map(|text| encode_grid_symbol(text, cli, quiet_zone).map_err(|error| error.to_string()))
-        .collect::<Vec<_>>();
-    pending.clear();
-    for result in results {
-        entries.push(BatchEntry::new("", result?));
-    }
-    Ok(())
-}
-
-fn render_batch_zip(cli: &Cli, quiet_zone: bool) -> Result<usize, Box<dyn Error>> {
-    let Some(output) = &cli.output else {
-        return Err("batch mode requires --output <DIR|FILE>".into());
-    };
+fn render_batch_zip(cli: &Cli, output: &str) -> Result<usize, Box<dyn Error>> {
     let mut archive = create_zip(Path::new(output))?;
-
-    let mut written = 0;
-    let mut pending = Vec::with_capacity(if cli.parallel { ZIP_PARALLEL_CHUNK_SIZE } else { 0 });
-    let input_result = for_each_batch_payload(cli, |text| {
-        if cli.parallel {
-            pending.push(text);
-            if pending.len() == ZIP_PARALLEL_CHUNK_SIZE {
-                write_parallel_zip_chunk(&mut pending, &mut archive, &mut written, cli, quiet_zone)?;
-            }
-        } else {
-            let bytes = render_one(&text, cli, quiet_zone)?;
-            archive.write_file(Cow::Owned(batch_file_name(written, cli.format)), &bytes, ZipCompression::Stored)?;
-            written += 1;
-        }
-        Ok(())
-    });
-    // Earlier pending records take priority over a later input/JSON error.
-    // Failed rendering clears the chunk, so its error is not retried here.
-    write_parallel_zip_chunk(&mut pending, &mut archive, &mut written, cli, quiet_zone)?;
-    input_result?;
-
-    if written == 0 {
-        return Err("no non-empty input records found".into());
-    }
+    let count = process_batch(
+        cli,
+        |text| render_one(text, cli),
+        |index, _, result| {
+            archive.write_file(Cow::Owned(batch_file_name(index, cli.format)), &result?, ZipCompression::Stored)?;
+            Ok(())
+        },
+    )?;
     archive
         .finish()
         .and_then(|output| Ok(output.finish()?))
         .map_err(|error| path_error("finish ZIP output", Path::new(output), error))?;
     eprintln!("wrote {output}");
-    Ok(written)
-}
-
-fn write_parallel_zip_chunk(
-    pending: &mut Vec<String>,
-    archive: &mut ZipBytesWriter<'static, AtomicOutputFile>,
-    written: &mut usize,
-    cli: &Cli,
-    quiet_zone: bool,
-) -> Result<(), Box<dyn Error>> {
-    if pending.is_empty() {
-        return Ok(());
-    }
-    let rendered = render_many_parallel(pending, cli, quiet_zone);
-    pending.clear();
-    for bytes in rendered? {
-        archive.write_file(Cow::Owned(batch_file_name(*written, cli.format)), &bytes, ZipCompression::Stored)?;
-        *written += 1;
-    }
-    Ok(())
-}
-
-fn render_many_parallel(inputs: &[String], cli: &Cli, quiet_zone: bool) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
-    let rendered = inputs
-        .par_iter()
-        .map(|text| render_one(text, cli, quiet_zone).map_err(|err| err.to_string()))
-        .collect::<Vec<_>>();
-    rendered.into_iter().collect::<Result<Vec<_>, _>>().map_err(Into::into)
-}
-
-fn open_record_source(path: &Path) -> Result<Box<dyn BufRead>, Box<dyn Error>> {
-    if path == Path::new("-") {
-        if std::io::stdin().is_terminal() {
-            return Err("batch input '-' requires piped data via stdin".into());
-        }
-        return Ok(Box::new(BufReader::new(std::io::stdin())));
-    }
-    let file = File::open(path).map_err(|error| path_error("open batch input", path, error))?;
-    Ok(Box::new(BufReader::new(file)))
-}
-
-fn read_inputs(cli: &Cli) -> Result<Vec<String>, Box<dyn Error>> {
-    let mut inputs = Vec::new();
-    for_each_batch_payload(cli, |text| {
-        inputs.push(text);
-        Ok(())
-    })?;
-    Ok(inputs)
+    Ok(count)
 }
 
 fn for_each_batch_payload(
     cli: &Cli,
-    mut consume: impl FnMut(String) -> Result<(), Box<dyn Error>>,
+    mut consume: impl FnMut(BatchRecord) -> Result<(), Box<dyn Error>>,
 ) -> Result<usize, Box<dyn Error>> {
-    if let Some(path) = &cli.batch {
-        if cli.batch_format == BatchFormat::Json {
-            // Preserve the concrete reader type through serde_json's byte reads.
-            if path == Path::new("-") {
-                let stdin = std::io::stdin();
-                if stdin.is_terminal() {
-                    return Err("batch input '-' requires piped data via stdin".into());
-                }
-                return for_each_json_payload(BufReader::new(stdin.lock()), &cli.batch_key, consume);
-            }
-            let file = File::open(path).map_err(|error| path_error("open batch input", path, error))?;
-            return for_each_json_payload(BufReader::new(file), &cli.batch_key, consume);
+    let mut emit = |record: BatchRecord| {
+        if !cli.batch_check
+            && let Err(error) = &record.text
+        {
+            let label = if cli.batch_format == BatchFormat::Json { "JSON item" } else { "batch line" };
+            return Err(format!("{label} {}: {error}", record.source).into());
         }
-        let mut source = open_record_source(path)?;
+        consume(record)
+    };
+    let path = cli.batch.as_deref().ok_or("missing --batch input")?;
+    let input: Box<dyn Read> = if path == Path::new("-") {
+        let stdin = std::io::stdin();
+        if stdin.is_terminal() {
+            return Err("batch input '-' requires piped data via stdin".into());
+        }
+        Box::new(stdin.lock())
+    } else {
+        Box::new(File::open(path).map_err(|e| path_error("open batch input", path, e))?)
+    };
+    // Keep buffering outside the trait object, including serde's single-byte reads.
+    let mut source = BufReader::new(input);
+    let count = if cli.batch_format == BatchFormat::Json {
+        for_each_json_payload(source, &cli.batch_key, emit)?
+    } else {
         let mut count = 0;
         let mut line_no = 0;
-        let mut line = String::new();
-        while let Some(text) = read_batch_payload(&mut *source, &mut line, &mut line_no, cli)? {
-            consume(text)?;
+        let mut line = Vec::new();
+        while let Some(record) = read_batch_payload(&mut source, &mut line, &mut line_no, cli)? {
+            emit(record)?;
             count += 1;
         }
-        return Ok(count);
+        count
+    };
+    if count == 0 {
+        return Err("no non-empty input records found".into());
     }
-    consume(read_single_input(cli)?)?;
-    Ok(1)
+    Ok(count)
 }
 
 fn read_stdin() -> Result<String, Box<dyn Error>> {
+    if std::io::stdin().is_terminal() {
+        return Err("no input: pass TEXT or pipe data via stdin".into());
+    }
     // Allow one final CRLF and read one extra byte to detect overflow.
     let limit = qrcode_core::DEFAULT_MAX_DATA_LENGTH + 2;
     let mut bytes = Vec::new();
@@ -579,109 +684,75 @@ fn read_stdin() -> Result<String, Box<dyn Error>> {
         return Err(crate::QrError::DataTooLong.into());
     }
     let mut buf = String::from_utf8(bytes)?;
-    trim_line_end(&mut buf);
+    buf.truncate(without_line_end(&buf).len());
     Ok(buf)
 }
 
 fn read_batch_payload(
     source: &mut dyn BufRead,
-    line: &mut String,
+    buffer: &mut Vec<u8>,
     line_no: &mut usize,
     cli: &Cli,
-) -> Result<Option<String>, Box<dyn Error>> {
-    if cli.batch_format == BatchFormat::Csv {
-        return read_csv_payload(source, line, line_no, cli.batch_column);
-    }
-    loop {
-        line.clear();
-        if source.read_line(line)? == 0 {
-            return Ok(None);
-        }
-        *line_no += 1;
-        trim_line_end(line);
-        if let Some(payload) = extract_batch_payload(line, cli.batch_format, cli.batch_column, &cli.batch_key)
-            .map_err(|err| format!("batch line {line_no}: {err}"))?
-        {
-            return Ok(Some(payload));
-        }
-    }
-}
-
-fn read_csv_payload(
-    source: &mut dyn BufRead,
-    line: &mut String,
-    line_no: &mut usize,
-    column: usize,
-) -> Result<Option<String>, Box<dyn Error>> {
+) -> Result<Option<BatchRecord>, Box<dyn Error>> {
     let mut parser = CsvRecordParser::default();
     let mut record_start = None;
     loop {
-        line.clear();
-        if source.read_line(line)? == 0 {
+        buffer.clear();
+        if source.read_until(b'\n', buffer).map_err(|err| format!("batch line {}: {err}", *line_no + 1))? == 0 {
             if let Some(start) = record_start {
                 return Err(format!("batch line {start}: unterminated quoted CSV field").into());
             }
             return Ok(None);
         }
         *line_no += 1;
+        let line = match std::str::from_utf8(buffer) {
+            Ok(line) => line,
+            Err(_) if cli.batch_format == BatchFormat::Csv => {
+                let start = record_start.unwrap_or(*line_no);
+                return Err(format!("batch line {start}: invalid UTF-8 in CSV record").into());
+            }
+            Err(_) => return Ok(Some(BatchRecord { source: *line_no, text: Err("invalid UTF-8".into()) })),
+        };
         if record_start.is_none() && line.trim().is_empty() {
             continue;
         }
         let start = *record_start.get_or_insert(*line_no);
-        let content = line.strip_suffix('\n').unwrap_or(line.as_str());
-        let content_len = content.strip_suffix('\r').unwrap_or(content).len();
-        parser.push(&line[..content_len]).map_err(|err| format!("batch line {start}: {err}"))?;
-        if parser.state == CsvFieldState::Quoted {
-            // A physical line ending inside quotes is part of the payload.
-            parser.push(&line[content_len..]).map_err(|err| format!("batch line {start}: {err}"))?;
-            continue;
+        let content = without_line_end(line);
+        let field = match cli.batch_format {
+            BatchFormat::Csv => {
+                parser.push(content, cli.batch_column).map_err(|err| format!("batch line {start}: {err}"))?;
+                if parser.state == CsvFieldState::Quoted {
+                    // Preserve physical line endings inside a quoted field.
+                    if parser.column + 1 == cli.batch_column {
+                        parser.field.push_str(&line[content.len()..]);
+                    }
+                    continue;
+                }
+                std::mem::take(&mut parser).finish(cli.batch_column)
+            }
+            BatchFormat::Lines => Ok(Some(content.to_owned())),
+            BatchFormat::Jsonl => serde_json::from_str(content)
+                .map_err(Into::into)
+                .and_then(|value| extract_json_payload(value, &cli.batch_key)),
+            BatchFormat::Json => unreachable!("JSON uses the streaming document reader"),
+        };
+        if let Some(record) = BatchRecord::selected(start, field) {
+            return Ok(Some(record));
         }
-        let fields = parser.finish().map_err(|err| format!("batch line {start}: {err}"))?;
-        if let Some(payload) = csv_payload(fields, column).map_err(|err| format!("batch line {start}: {err}"))? {
-            return Ok(Some(payload));
-        }
-        parser = CsvRecordParser::default();
         record_start = None;
     }
 }
 
-fn trim_line_end(buf: &mut String) {
-    if buf.ends_with('\n') {
-        buf.pop();
-    }
-    if buf.ends_with('\r') {
-        buf.pop();
-    }
-}
-
-fn extract_batch_payload(
-    record: &str,
-    format: BatchFormat,
-    csv_column: usize,
-    json_key: &str,
-) -> Result<Option<String>, Box<dyn Error>> {
-    if record.trim().is_empty() {
-        return Ok(None);
-    }
-    let text = match format {
-        BatchFormat::Lines => record.to_owned(),
-        BatchFormat::Csv => {
-            return csv_payload(parse_csv_record(record)?, csv_column);
-        }
-        BatchFormat::Json => return Err("JSON records must be read with --batch-format json".into()),
-        BatchFormat::Jsonl => {
-            let value: serde_json::Value = serde_json::from_str(record)?;
-            return extract_json_payload(&value, json_key);
-        }
-    };
-    Ok(Some(text))
+fn without_line_end(line: &str) -> &str {
+    let line = line.strip_suffix('\n').unwrap_or(line);
+    line.strip_suffix('\r').unwrap_or(line)
 }
 
 #[cfg(test)]
 fn extract_json_payloads(content: &str, json_key: &str) -> Result<Vec<String>, Box<dyn Error>> {
     let mut inputs = Vec::new();
-    for_each_json_payload(content.as_bytes(), json_key, |text| {
-        inputs.push(text);
+    for_each_json_payload(content.as_bytes(), json_key, |record| {
+        inputs.push(record.text?);
         Ok(())
     })?;
     Ok(inputs)
@@ -690,13 +761,13 @@ fn extract_json_payloads(content: &str, json_key: &str) -> Result<Vec<String>, B
 fn for_each_json_payload<R: Read>(
     source: R,
     json_key: &str,
-    mut consume: impl FnMut(String) -> Result<(), Box<dyn Error>>,
+    mut consume: impl FnMut(BatchRecord) -> Result<(), Box<dyn Error>>,
 ) -> Result<usize, Box<dyn Error>> {
     let mut deserializer = serde_json::Deserializer::from_reader(source);
     let mut consume_error = None;
     let result = serde::Deserializer::deserialize_any(
         &mut deserializer,
-        JsonPayloadVisitor { json_key, consume: &mut consume, consume_error: &mut consume_error, count: 0 },
+        JsonPayloadVisitor { json_key, consume: &mut consume, consume_error: &mut consume_error, count: 0, item: 0 },
     );
     if let Some(error) = consume_error {
         return Err(error);
@@ -711,23 +782,16 @@ struct JsonPayloadVisitor<'a, F> {
     consume: &'a mut F,
     consume_error: &'a mut Option<Box<dyn Error>>,
     count: usize,
+    item: usize,
 }
 
-impl<F: FnMut(String) -> Result<(), Box<dyn Error>>> JsonPayloadVisitor<'_, F> {
+impl<F: FnMut(BatchRecord) -> Result<(), Box<dyn Error>>> JsonPayloadVisitor<'_, F> {
     fn emit<E: serde::de::Error>(&mut self, value: serde_json::Value) -> Result<(), E> {
-        let text = match value {
-            serde_json::Value::String(text) => text,
-            serde_json::Value::Object(mut object) => match object.remove(self.json_key) {
-                None => return Ok(()),
-                Some(serde_json::Value::String(text)) => text,
-                Some(_) => return Err(E::custom(format!("JSON key '{}' must be a string", self.json_key))),
-            },
-            _ => return Err(E::custom("JSON batch records must be strings or objects")),
-        };
-        if text.trim().is_empty() {
+        self.item += 1;
+        let Some(record) = BatchRecord::selected(self.item, extract_json_payload(value, self.json_key)) else {
             return Ok(());
-        }
-        if let Err(error) = (self.consume)(text) {
+        };
+        if let Err(error) = (self.consume)(record) {
             let message = error.to_string();
             *self.consume_error = Some(error);
             return Err(E::custom(message));
@@ -737,7 +801,7 @@ impl<F: FnMut(String) -> Result<(), Box<dyn Error>>> JsonPayloadVisitor<'_, F> {
     }
 }
 
-impl<'de, F: FnMut(String) -> Result<(), Box<dyn Error>>> serde::de::Visitor<'de> for JsonPayloadVisitor<'_, F> {
+impl<'de, F: FnMut(BatchRecord) -> Result<(), Box<dyn Error>>> serde::de::Visitor<'de> for JsonPayloadVisitor<'_, F> {
     type Value = usize;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -768,14 +832,14 @@ impl<'de, F: FnMut(String) -> Result<(), Box<dyn Error>>> serde::de::Visitor<'de
     }
 }
 
-fn extract_json_payload(value: &serde_json::Value, json_key: &str) -> Result<Option<String>, Box<dyn Error>> {
+fn extract_json_payload(value: serde_json::Value, json_key: &str) -> Result<Option<String>, Box<dyn Error>> {
     let text = match value {
         serde_json::Value::String(text) => text,
-        serde_json::Value::Object(object) => {
-            let Some(field) = object.get(json_key) else {
+        serde_json::Value::Object(mut object) => {
+            let Some(field) = object.remove(json_key) else {
                 return Ok(None);
             };
-            let Some(text) = field.as_str() else {
+            let serde_json::Value::String(text) = field else {
                 return Err(format!("JSON key '{json_key}' must be a string").into());
             };
             text
@@ -785,13 +849,7 @@ fn extract_json_payload(value: &serde_json::Value, json_key: &str) -> Result<Opt
     if text.trim().is_empty() {
         return Ok(None);
     }
-    Ok(Some(text.to_owned()))
-}
-
-fn csv_payload(fields: Vec<String>, column: usize) -> Result<Option<String>, Box<dyn Error>> {
-    let index = column.checked_sub(1).ok_or("CSV column must be greater than zero")?;
-    let field = fields.into_iter().nth(index).ok_or_else(|| format!("CSV record has no column {column}"))?;
-    if field.trim().is_empty() { Ok(None) } else { Ok(Some(field)) }
+    Ok(Some(text))
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -805,59 +863,66 @@ enum CsvFieldState {
 
 #[derive(Default)]
 struct CsvRecordParser {
-    fields: Vec<String>,
+    column: usize,
     field: String,
     state: CsvFieldState,
 }
 
 impl CsvRecordParser {
-    fn push(&mut self, input: &str) -> Result<(), Box<dyn Error>> {
+    // Validate every field, but retain only the requested column.
+    fn push(&mut self, input: &str, selected: usize) -> Result<(), Box<dyn Error>> {
+        use CsvFieldState::*;
         for ch in input.chars() {
             match (&self.state, ch) {
-                (CsvFieldState::Start, '"') => self.state = CsvFieldState::Quoted,
-                (CsvFieldState::Start | CsvFieldState::Unquoted | CsvFieldState::AfterQuote, ',') => {
-                    self.fields.push(core::mem::take(&mut self.field));
-                    self.state = CsvFieldState::Start;
+                (Start, '"') => {
+                    self.state = Quoted;
+                    continue;
                 }
-                (CsvFieldState::Quoted, '"') => self.state = CsvFieldState::AfterQuote,
-                (CsvFieldState::AfterQuote, '"') => {
-                    self.field.push('"');
-                    self.state = CsvFieldState::Quoted;
+                (Start | Unquoted | AfterQuote, ',') => {
+                    self.column += 1;
+                    self.state = Start;
+                    continue;
                 }
-                (CsvFieldState::Quoted, _) => self.field.push(ch),
-                (CsvFieldState::Unquoted, '"') => return Err("quote inside an unquoted CSV field".into()),
-                (CsvFieldState::AfterQuote, _) => return Err("unexpected character after a quoted CSV field".into()),
+                (Quoted, '"') => {
+                    self.state = AfterQuote;
+                    continue;
+                }
+                (AfterQuote, '"') => self.state = Quoted,
+                (Quoted, _) => {}
+                (Unquoted, '"') => return Err("quote inside an unquoted CSV field".into()),
+                (AfterQuote, _) => return Err("unexpected character after a quoted CSV field".into()),
                 (_, '\r' | '\n') => return Err("line ending inside an unquoted CSV field".into()),
-                (CsvFieldState::Start | CsvFieldState::Unquoted, _) => {
-                    self.field.push(ch);
-                    self.state = CsvFieldState::Unquoted;
-                }
+                (Start | Unquoted, _) => self.state = Unquoted,
+            }
+            if self.column + 1 == selected {
+                self.field.push(ch);
             }
         }
         Ok(())
     }
 
-    fn finish(mut self) -> Result<Vec<String>, Box<dyn Error>> {
+    fn finish(self, selected: usize) -> Result<Option<String>, Box<dyn Error>> {
         if self.state == CsvFieldState::Quoted {
             return Err("unterminated quoted CSV field".into());
         }
-        self.fields.push(self.field);
-        Ok(self.fields)
+        if self.column + 1 < selected {
+            return Err(format!("CSV record has no column {selected}").into());
+        }
+        Ok((!self.field.trim().is_empty()).then_some(self.field))
     }
 }
 
-fn parse_csv_record(record: &str) -> Result<Vec<String>, Box<dyn Error>> {
+#[cfg(test)]
+fn parse_csv_record(record: &str, column: usize) -> Result<Option<String>, Box<dyn Error>> {
     let mut parser = CsvRecordParser::default();
-    parser.push(record)?;
-    parser.finish()
+    parser.push(record, column)?;
+    parser.finish(column)
 }
 
-fn validate_image(path: &Path, expect: Option<&str>, print_payload: bool) -> Result<(), Box<dyn Error>> {
-    image_commands::validate_image(path, expect, print_payload)
-}
-
-fn render_one(data: impl AsRef<[u8]>, cli: &Cli, quiet_zone: bool) -> Result<Vec<u8>, Box<dyn Error>> {
-    let code = encode_symbol(data.as_ref(), cli)?;
+fn render_one(data: impl AsRef<[u8]>, cli: &Cli) -> Result<Vec<u8>, Box<dyn Error>> {
+    let data = data.as_ref();
+    let quiet_zone = !cli.no_quiet_zone;
+    let code = encode_symbol(data, cli)?;
     let (dark_str, light_str) = if cli.invert { (&cli.light, &cli.dark) } else { (&cli.dark, &cli.light) };
     let needs_rgb =
         matches!(cli.format, Format::Ansi | Format::Svg | Format::Png | Format::Eps | Format::Html | Format::Pdf);
@@ -915,10 +980,35 @@ fn render_one(data: impl AsRef<[u8]>, cli: &Cli, quiet_zone: bool) -> Result<Vec
                 .into_bytes()
         }
         Format::Png => {
-            use qrcode_image::{DynamicImage, ImageFormat};
-            validate_png_size(&code, cli.size, quiet_zone)?;
-            let image = render_png_image_with_colors(code, cli, quiet_zone, dark_rgb, light_rgb)?;
-            qrcode_image::encode_to_format(&DynamicImage::ImageRgba8(image), ImageFormat::Png)?
+            use qrcode_image::{DynamicImage, ImageFormat, Luma, Rgba};
+            validate_png_size(&code, cli)?;
+            let gray = |(r, g, b)| r == g && g == b;
+            let image = if gray(dark_rgb) && gray(light_rgb) {
+                DynamicImage::ImageLuma8(
+                    code.render::<Luma<u8>>()
+                        .quiet_zone(quiet_zone)
+                        .module_dimensions(cli.size, cli.size)
+                        .dark_color(Luma([dark_rgb.0]))
+                        .light_color(Luma([light_rgb.0]))
+                        .try_build()?,
+                )
+            } else {
+                DynamicImage::ImageRgba8(
+                    code.render::<Rgba<u8>>()
+                        .quiet_zone(quiet_zone)
+                        .module_dimensions(cli.size, cli.size)
+                        .dark_color(Rgba([dark_rgb.0, dark_rgb.1, dark_rgb.2, 255]))
+                        .light_color(Rgba([light_rgb.0, light_rgb.1, light_rgb.2, 255]))
+                        .try_build()?,
+                )
+            };
+            let png = qrcode_image::encode_to_format(&image, ImageFormat::Png)?;
+            drop(image);
+            if cli.verify {
+                image_commands::verify_png(&png, data, &code, cli.invert)
+                    .map_err(|error| format!("PNG verification failed: {error}"))?;
+            }
+            png
         }
         Format::Eps => code
             .render::<qrcode_eps::Color>()
@@ -948,28 +1038,12 @@ fn render_one(data: impl AsRef<[u8]>, cli: &Cli, quiet_zone: bool) -> Result<Vec
     Ok(bytes)
 }
 
-fn render_png_image_with_colors(
-    code: QrCode,
-    cli: &Cli,
-    quiet_zone: bool,
-    dark_rgb: (u8, u8, u8),
-    light_rgb: (u8, u8, u8),
-) -> Result<qrcode_image::RgbaImage, qrcode_render::RenderError> {
-    use qrcode_image::Rgba;
-
-    code.render::<Rgba<u8>>()
-        .quiet_zone(quiet_zone)
-        .module_dimensions(cli.size, cli.size)
-        .dark_color(Rgba([dark_rgb.0, dark_rgb.1, dark_rgb.2, 255]))
-        .light_color(Rgba([light_rgb.0, light_rgb.1, light_rgb.2, 255]))
-        .try_build()
-}
-
-fn validate_png_size(code: &QrCode, module_size: u32, quiet_zone: bool) -> Result<(), Box<dyn Error>> {
+fn validate_png_size(code: &QrCode, cli: &Cli) -> Result<u64, Box<dyn Error>> {
+    let module_size = cli.size;
     if module_size == 0 {
         return Err("--size must be greater than zero for PNG output".into());
     }
-    let quiet_modules = if quiet_zone {
+    let quiet_modules = if !cli.no_quiet_zone {
         u64::from(code.quiet_zone().checked_mul(2).ok_or("quiet zone width overflows u32")?)
     } else {
         0
@@ -986,10 +1060,19 @@ fn validate_png_size(code: &QrCode, module_size: u32, quiet_zone: bool) -> Resul
     if pixels > MAX_PNG_PIXELS {
         return Err(format!("rendered PNG area {pixels} pixels exceeds the {MAX_PNG_PIXELS} pixel limit").into());
     }
-    Ok(())
+    if cli.verify && pixels > DEFAULT_MAX_PIXELS {
+        return Err(
+            format!("PNG verification failed: {pixels} pixels exceed the {DEFAULT_MAX_PIXELS} pixel limit").into()
+        );
+    }
+    // Keep the same per-label budget regardless of the PNG color type.
+    if pixels > qrcode_render::MAX_BUFFER_BYTES as u64 / 4 {
+        return Err(qrcode_render::RenderError::OutputTooLarge.into());
+    }
+    Ok(pixels)
 }
 
-fn encode_png_grid(codes: BatchOutput<QrCode>, cli: &Cli, quiet_zone: bool) -> Result<Vec<u8>, Box<dyn Error>> {
+fn encode_png_grid(codes: &BatchOutput<QrCode>, cli: &Cli) -> Result<Vec<u8>, Box<dyn Error>> {
     let (dark_str, light_str) = if cli.invert { (&cli.light, &cli.dark) } else { (&cli.dark, &cli.light) };
     parse_rgb(dark_str, "dark")?;
     let light_rgb = parse_rgb(light_str, "light")?;
@@ -997,7 +1080,7 @@ fn encode_png_grid(codes: BatchOutput<QrCode>, cli: &Cli, quiet_zone: bool) -> R
         .with_dark_color(dark_str.clone())
         .with_light_color(light_str.clone())
         .with_module_size(cli.size, cli.size)
-        .with_quiet_zone(quiet_zone);
+        .with_quiet_zone(!cli.no_quiet_zone);
     let options =
         BatchGridOptions::default().columns(cli.grid_columns).background([light_rgb.0, light_rgb.1, light_rgb.2, 255]);
     codes.to_png_grid_with(options, &template).map_err(|error| match error {
@@ -1045,17 +1128,27 @@ fn write_stdout(write: impl FnOnce(&mut std::io::StdoutLock<'_>) -> std::io::Res
     stdout_write_result(write(&mut output).and_then(|()| output.flush()))
 }
 
-fn write_output(cli: &Cli, bytes: &[u8], index: usize, batch: bool) -> Result<(), Box<dyn Error>> {
-    if batch {
-        let Some(dir) = cli.output.as_ref() else {
-            return Err("batch mode requires --output <DIR>".into());
-        };
-        std::fs::create_dir_all(dir).map_err(|error| path_error("create output directory", Path::new(dir), error))?;
-        let path = Path::new(dir).join(batch_file_name(index, cli.format));
-        atomic_output::write(&path, bytes).map_err(|error| path_error("write output file", &path, error))?;
-        eprintln!("wrote {}", path.display());
-        return Ok(());
+fn write_label(
+    dir: &Path,
+    format: Format,
+    index: usize,
+    write: impl FnOnce(&mut AtomicOutputFile) -> std::io::Result<()>,
+) -> Result<(), Box<dyn Error>> {
+    if index == 0 {
+        std::fs::create_dir_all(dir).map_err(|error| path_error("create output directory", dir, error))?;
     }
+    let path = dir.join(batch_file_name(index, format));
+    AtomicOutputFile::create(&path)
+        .and_then(|mut file| {
+            write(&mut file)?;
+            file.finish()
+        })
+        .map_err(|error| path_error("write output file", &path, error))?;
+    eprintln!("wrote {}", path.display());
+    Ok(())
+}
+
+fn write_output(cli: &Cli, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
     match &cli.output {
         Some(path) if path == "-" => write_stdout(|output| output.write_all(bytes))?,
         Some(path) => atomic_output::write(Path::new(path), bytes)
@@ -1102,6 +1195,8 @@ mod tests {
             micro: false,
             output: None,
             format: Format::Unicode,
+            verify: false,
+            gs1_digital_link: false,
             ec_level: EcLevel::M,
             qr_version: None,
             size: 10,
@@ -1111,6 +1206,7 @@ mod tests {
             invert: false,
             unicode_mode: UnicodeMode::Dense1x2,
             batch: None,
+            batch_check: false,
             batch_format: BatchFormat::Lines,
             batch_column: 1,
             batch_key: "text".to_owned(),
@@ -1214,55 +1310,90 @@ mod tests {
         let mut cli = cli_with_text(None);
         cli.batch = Some(path.clone());
 
-        let inputs = read_inputs(&cli).unwrap();
-        assert_eq!(inputs, vec![" first".to_owned(), "second".to_owned()]);
+        let mut inputs = Vec::new();
+        for_each_batch_payload(&cli, |record| {
+            inputs.push((record.source, record.text?));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(inputs, [(1, " first".to_owned()), (4, "second".to_owned())]);
         fs::remove_file(path).unwrap();
     }
 
     #[test]
     fn csv_batch_payload_extracts_quoted_columns() {
-        let payload = extract_batch_payload(r#"1,"hello, qr",x"#, BatchFormat::Csv, 2, "text").unwrap();
+        let payload = parse_csv_record(r#"1,"hello, qr",x"#, 2).unwrap();
         assert_eq!(payload, Some("hello, qr".to_owned()));
     }
 
     #[test]
     fn csv_parser_preserves_escaped_quotes_and_empty_columns() {
-        assert_eq!(parse_csv_record(r#",,"say ""hello""",last,"#).unwrap(), ["", "", "say \"hello\"", "last", ""]);
-        assert_eq!(parse_csv_record(r#""","#).unwrap(), ["", ""]);
-        assert_eq!(parse_csv_record(r#""""""#).unwrap(), ["\""]);
+        let record = r#",,"say ""hello""",last,"#;
+        for (index, expected) in [None, None, Some("say \"hello\""), Some("last"), None].into_iter().enumerate() {
+            assert_eq!(parse_csv_record(record, index + 1).unwrap().as_deref(), expected);
+        }
+        assert_eq!(parse_csv_record(r#""","#, 2).unwrap(), None);
+        assert_eq!(parse_csv_record(r#""""""#, 1).unwrap().as_deref(), Some("\""));
+        assert!(parse_csv_record(r#"good,"broken"x"#, 1).is_err());
     }
 
     #[test]
     fn csv_parser_rejects_quotes_outside_field_boundaries() {
         for input in [r#"a"b",x"#, r#""a"x,b"#, r#""a" ,b"#, r#""unterminated"#, "a\nb,x"] {
-            assert!(parse_csv_record(input).is_err(), "accepted malformed record: {input}");
+            assert!(parse_csv_record(input, 1).is_err(), "accepted malformed record: {input}");
         }
     }
 
     #[test]
     fn csv_reader_preserves_multiline_line_endings_and_skips_empty_payloads() {
+        let mut cli = cli_with_text(None);
+        cli.batch_format = BatchFormat::Csv;
+        cli.batch_column = 2;
         let mut source = std::io::Cursor::new(b"\n1,\"alpha\r\nbeta\"\r\n2,\"say \"\"hi\"\"\"\n3,\n");
-        let mut line = String::new();
+        let mut line = Vec::new();
         let mut line_no = 0;
         assert_eq!(
-            read_csv_payload(&mut source, &mut line, &mut line_no, 2).unwrap().as_deref(),
+            read_batch_payload(&mut source, &mut line, &mut line_no, &cli)
+                .unwrap()
+                .as_ref()
+                .map(|r| r.text.as_deref().unwrap()),
             Some("alpha\r\nbeta")
         );
         assert_eq!(line_no, 3);
-        assert_eq!(read_csv_payload(&mut source, &mut line, &mut line_no, 2).unwrap().as_deref(), Some("say \"hi\""));
-        assert!(read_csv_payload(&mut source, &mut line, &mut line_no, 2).unwrap().is_none());
+        assert_eq!(
+            read_batch_payload(&mut source, &mut line, &mut line_no, &cli).unwrap().unwrap().text.unwrap(),
+            "say \"hi\""
+        );
+        assert!(read_batch_payload(&mut source, &mut line, &mut line_no, &cli).unwrap().is_none());
     }
 
     #[test]
     fn csv_reader_reports_record_start_for_unclosed_multiline_field() {
         let mut source = std::io::Cursor::new(b"\n1,\"alpha\nbeta\n");
-        let error = read_csv_payload(&mut source, &mut String::new(), &mut 0, 2).unwrap_err().to_string();
+        let mut cli = cli_with_text(None);
+        cli.batch_format = BatchFormat::Csv;
+        cli.batch_column = 2;
+        let error = read_batch_payload(&mut source, &mut Vec::new(), &mut 0, &cli).unwrap_err().to_string();
         assert_eq!(error, "batch line 2: unterminated quoted CSV field");
     }
 
     #[test]
+    fn jsonl_errors_exclude_the_physical_line_ending() {
+        let mut cli = cli_with_text(None);
+        cli.batch_format = BatchFormat::Jsonl;
+        let invalid = r#"{"text":"#;
+        let expected = serde_json::from_str::<serde_json::Value>(invalid).unwrap_err().to_string();
+        for ending in ["", "\n", "\r\n"] {
+            let input = format!("\n{invalid}{ending}");
+            let record = read_batch_payload(&mut input.as_bytes(), &mut Vec::new(), &mut 0, &cli).unwrap().unwrap();
+            assert_eq!(record.source, 2);
+            assert_eq!(record.text, Err(expected.clone()));
+        }
+    }
+
+    #[test]
     fn jsonl_batch_payload_extracts_named_string_key() {
-        let payload = extract_batch_payload(r#"{"id":1,"payload":"hello"}"#, BatchFormat::Jsonl, 1, "payload").unwrap();
+        let payload = extract_json_payload(serde_json::json!({"id":1,"payload":"hello"}), "payload").unwrap();
         assert_eq!(payload, Some("hello".to_owned()));
     }
 
@@ -1295,13 +1426,13 @@ mod tests {
 
     #[test]
     fn jsonl_batch_payload_skips_missing_key() {
-        let payload = extract_batch_payload(r#"{"id":1}"#, BatchFormat::Jsonl, 1, "payload").unwrap();
+        let payload = extract_json_payload(serde_json::json!({"id":1}), "payload").unwrap();
         assert_eq!(payload, None);
     }
 
     #[test]
     fn csv_batch_payload_reports_missing_column() {
-        let error = extract_batch_payload("only-one", BatchFormat::Csv, 2, "text").unwrap_err().to_string();
+        let error = parse_csv_record("only-one", 2).unwrap_err().to_string();
         assert!(error.contains("no column 2"));
     }
 
@@ -1376,10 +1507,8 @@ mod tests {
     #[test]
     fn write_output_uses_stable_batch_names() {
         let output = temporary_path("batch-output");
-        let mut cli = cli_with_text(Some("payload"));
-        cli.output = Some(output.to_string_lossy().into_owned());
-
-        write_output(&cli, b"qr", 2, true).unwrap();
+        write_label(&output, Format::Unicode, 0, |out| out.write_all(b"first")).unwrap();
+        write_label(&output, Format::Unicode, 2, |out| out.write_all(b"qr")).unwrap();
         let file = output.join("qr-0003.txt");
         assert_eq!(fs::read(file).unwrap(), b"qr");
         fs::remove_dir_all(output).unwrap();
@@ -1396,7 +1525,7 @@ mod tests {
         cli.format = Format::Svg;
         cli.parallel = true;
 
-        assert_eq!(render_batch(&cli, true).unwrap(), 2);
+        assert_eq!(render_batch(&cli).unwrap(), 2);
         let first = fs::read_to_string(output.join("qr-0001.svg")).unwrap();
         let second = fs::read_to_string(output.join("qr-0002.svg")).unwrap();
         assert_ne!(first, second);
@@ -1417,7 +1546,7 @@ mod tests {
         cli.format = Format::Svg;
         cli.batch_pack = BatchPack::Zip;
 
-        assert_eq!(render_batch(&cli, true).unwrap(), 2);
+        assert_eq!(render_batch(&cli).unwrap(), 2);
         let archive = fs::read(&output).unwrap();
         assert!(archive.starts_with(b"PK\x03\x04"));
         let end = &archive[archive.len() - 22..];
@@ -1444,7 +1573,7 @@ mod tests {
         cli.dark = "invalid-color".to_owned();
         cli.parallel = true;
         cli.batch_pack = BatchPack::Zip;
-        let error = render_batch(&cli, true).unwrap_err().to_string();
+        let error = render_batch(&cli).unwrap_err().to_string();
         assert!(error.contains("data too long"), "wrong ordered error: {error}");
         assert!(!output.exists());
         fs::remove_file(input).unwrap();
@@ -1483,6 +1612,27 @@ mod tests {
     }
 
     #[test]
+    fn verified_grid_checks_each_final_cell_and_identifies_a_bad_neighbor() {
+        let mut cli = cli_with_text(None);
+        cli.format = Format::Png;
+        cli.verify = true;
+        let mut expected = vec![(1, "one".to_owned()), (4, "two".to_owned()), (7, "one".to_owned())];
+        let codes =
+            BatchOutput::from_entries(expected.iter().map(|(_, text)| BatchEntry::new("", QrCode::new(text).unwrap())));
+        for columns in [1, 2, 3] {
+            cli.grid_columns = columns;
+            let bytes = encode_png_grid(&codes, &cli).unwrap();
+            image_commands::verify_grid(&bytes, &codes, &expected, &cli).unwrap();
+        }
+        cli.grid_columns = 1;
+        let bytes = encode_png_grid(&codes, &cli).unwrap();
+        expected[1].1 = "sensitive".to_owned();
+        let error = image_commands::verify_grid(&bytes, &codes, &expected, &cli).unwrap_err().to_string();
+        assert!(error.contains("record 2 (line 4)") && error.contains("payload mismatch"), "{error}");
+        assert!(!error.contains("sensitive"));
+    }
+
+    #[test]
     fn grid_symbol_budget_rejects_excessive_dimensions_before_allocation() {
         let mut cli = cli_with_text(None);
         cli.format = Format::Png;
@@ -1491,7 +1641,7 @@ mod tests {
             cli.grid_columns = columns;
             let code = QrCode::new("alpha").unwrap();
             let codes = BatchOutput::from_entries([BatchEntry::new("", code)]);
-            let error = encode_png_grid(codes, &cli, true).unwrap_err().to_string();
+            let error = encode_png_grid(&codes, &cli).unwrap_err().to_string();
             assert!(error.contains("PNG grid dimensions"));
             assert!(error.contains("resource limits"));
         }
@@ -1511,7 +1661,7 @@ mod tests {
         cli.batch_pack = BatchPack::Grid;
         cli.grid_columns = 2;
 
-        assert_eq!(render_batch(&cli, true).unwrap(), 3);
+        assert_eq!(render_batch(&cli).unwrap(), 3);
         let image = image::open(&output).unwrap();
         assert!(image.width() > image.height() / 2);
         assert_eq!((image.width() / 2) * 2, image.width());

@@ -7,8 +7,12 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+fn binary() -> Command {
+    Command::new(std::env::var_os("QRCODE_TEST_CLI_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_qrencodes").into()))
+}
+
 fn render(format: &str, text: &str, dark: &str, light: &str, invert: bool) -> Vec<u8> {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_qrencodes"));
+    let mut command = binary();
     command.args([text, "-f", format, "--dark", dark, "--light", light]);
     if format == "png" {
         command.args(["--size", "1"]);
@@ -44,6 +48,32 @@ fn existing_markup_css_case_and_short_forms_are_preserved() {
         assert!(markup.contains("#AbC"));
         assert!(markup.contains("#dEf012"));
         assert!(!markup.contains("#aabbcc"));
+    }
+}
+
+#[test]
+fn neutral_png_uses_one_channel_and_matches_the_rgba_raster() {
+    use image::{ColorType, Rgba};
+    use qrcode_rs::QrCode;
+
+    let code = QrCode::new("label").unwrap();
+    for (dark, light, fg, bg, format) in [
+        ("000", "fff", [0, 0, 0, 255], [255, 255, 255, 255], ColorType::L8),
+        ("303030", "eee", [48, 48, 48, 255], [238, 238, 238, 255], ColorType::L8),
+        ("010102", "fff", [1, 1, 2, 255], [255, 255, 255, 255], ColorType::Rgba8),
+        ("000", "fee", [0, 0, 0, 255], [255, 238, 238, 255], ColorType::Rgba8),
+    ] {
+        for invert in [false, true] {
+            let image = image::load_from_memory(&render("png", "label", dark, light, invert)).unwrap();
+            assert_eq!(image.color(), format);
+            let expected = code
+                .render::<Rgba<u8>>()
+                .module_dimensions(1, 1)
+                .dark_color(Rgba(if invert { bg } else { fg }))
+                .light_color(Rgba(if invert { fg } else { bg }))
+                .build();
+            assert_eq!(image.into_rgba8(), expected);
+        }
     }
 }
 
@@ -84,7 +114,7 @@ fn parallel_directory_markup_colors_match_prefixed_single_outputs() {
     fs::write(&input, "alpha\nbeta\n").unwrap();
     for format in ["svg", "html"] {
         let output = directory.0.join(format);
-        let result = Command::new(env!("CARGO_BIN_EXE_qrencodes"))
+        let result = binary()
             .args(["--batch"])
             .arg(&input)
             .args(["--parallel", "-f", format, "--dark", "AbC", "--light", "123456", "--invert", "-o"])

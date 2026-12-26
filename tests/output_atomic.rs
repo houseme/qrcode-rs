@@ -67,6 +67,67 @@ impl Drop for TestDirectory {
     }
 }
 
+#[test]
+fn failed_png_verification_publishes_nothing_and_preserves_previous_output() {
+    let directory = TestDirectory::new("verify");
+    let existing = directory.0.join("existing.png");
+    fs::write(&existing, b"previous output").unwrap();
+    let payload = "private-credential";
+    let command = || {
+        let mut cli = Command::new(env!("CARGO_BIN_EXE_qrencodes"));
+        cli.current_dir(&directory.0).args(["-f", "png", "--light", "#000000", payload]);
+        cli
+    };
+    // Equal foreground and background colors remain legal without verification.
+    let baseline = command().output().unwrap();
+    assert!(baseline.status.success());
+    assert!(baseline.stdout.starts_with(b"\x89PNG"));
+
+    for destination in ["-", "existing.png", "missing.png"] {
+        let result = command().args(["--verify", "-o", destination]).output().unwrap();
+        assert!(!result.status.success(), "{destination}");
+        assert!(result.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(stderr.contains("verification"), "{stderr}");
+        assert!(!stderr.contains(payload));
+    }
+    assert_eq!(fs::read(existing).unwrap(), b"previous output");
+    assert!(!directory.0.join("missing.png").exists());
+    directory.assert_no_temporary_files();
+}
+
+#[test]
+fn batch_verification_errors_preserve_directory_zip_and_grid_destinations() {
+    let directory = TestDirectory::new("verify-batch");
+    let input = directory.0.join("records");
+    fs::write(&input, "\nprivate-label\nsecond\n").unwrap();
+    for mode in ["directory", "zip", "grid"] {
+        let (destination, file) = directory.destination(mode);
+        let file = if mode == "directory" { file.with_extension("png") } else { file };
+        fs::write(&file, b"before").unwrap();
+        for parallel in [false, true] {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_qrencodes"));
+            command
+                .env("TMPDIR", &directory.0)
+                .arg("--batch")
+                .arg(&input)
+                .args(["--batch-pack", mode, "--verify", "-f", "png", "--light", "#000000", "-o"])
+                .arg(&destination);
+            if parallel {
+                command.arg("--parallel");
+            }
+            let result = command.output().unwrap();
+            let error = String::from_utf8(result.stderr).unwrap();
+            assert_eq!(result.status.code(), Some(1));
+            assert!(result.stdout.is_empty());
+            assert!(error.contains("record 1 (line 2)") && error.contains("verification failed"), "{mode}: {error}");
+            assert!(!error.contains("private-label"));
+            assert_eq!(fs::read(&file).unwrap(), b"before");
+            directory.assert_no_temporary_files();
+        }
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn every_file_output_path_preserves_existing_private_permissions() {

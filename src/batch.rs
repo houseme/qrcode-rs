@@ -960,7 +960,7 @@ fn allocate_grid(geometry: &GridGeometry) -> Result<image::RgbaImage, BatchPackE
 }
 
 #[cfg(feature = "image")]
-fn grid_columns(requested: usize, count: usize) -> Result<usize, BatchPackError> {
+pub(crate) fn grid_columns(requested: usize, count: usize) -> Result<usize, BatchPackError> {
     if count == 0 {
         return Err(BatchPackError::EmptyBatch);
     }

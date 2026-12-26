@@ -10,6 +10,34 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
 static TEMP_OUTPUT_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
+// Hold rendered directory entries until all records pass. Keep a single
+// private handle, with no name to reopen during publication.
+pub(super) fn staging_file() -> io::Result<File> {
+    #[cfg(windows)]
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let mut options = File::options();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    #[cfg(windows)]
+    options.share_mode(0).custom_flags(0x04000000); // FILE_FLAG_DELETE_ON_CLOSE
+    for _ in 0..128 {
+        let sequence = TEMP_OUTPUT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(".qrencodes-{}-{sequence}.batch", std::process::id()));
+        match options.open(&path) {
+            Ok(file) => {
+                #[cfg(not(windows))]
+                fs::remove_file(path)?;
+                return Ok(file);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "could not create a batch staging file"))
+}
+
 pub(super) struct AtomicOutputFile {
     file: Option<BufWriter<File>>,
     temporary_path: PathBuf,

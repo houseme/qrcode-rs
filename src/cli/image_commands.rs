@@ -13,11 +13,11 @@ use serde::Serialize;
 
 use crate::decode::rxing::{DecodeError, RxingDecoder, ScanOptions};
 use crate::decode::{GrayPixels, ScanSymbol};
-use crate::{EcLevel, Version};
+use crate::{EcLevel, QrCode, Version};
 
 pub(super) const DEFAULT_MAX_PIXELS: u64 = 16_777_216;
 const MAX_ENCODED_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_IMAGE_SIDE: u32 = 32_768;
+pub(super) const MAX_IMAGE_SIDE: u32 = 32_768;
 const MAX_RETAINED_CANDIDATES: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
@@ -140,8 +140,11 @@ fn load_gray(path: &Path, max_pixels: u64) -> Result<GrayImage, Box<dyn Error>> 
     }
     let format = ImageFormat::from_path(path)?;
     let buffered = BufReader::new(BoundedReader::new(file, MAX_ENCODED_BYTES));
+    read_gray(ImageReader::with_format(buffered, format), max_pixels)
+}
+
+fn read_gray(mut reader: ImageReader<impl io::BufRead + Seek>, max_pixels: u64) -> Result<GrayImage, Box<dyn Error>> {
     let limits = image_limits();
-    let mut reader = ImageReader::with_format(buffered, format);
     reader.limits(limits.clone());
     decoder_to_gray(reader.into_decoder()?, limits, max_pixels)
 }
@@ -151,6 +154,80 @@ fn scan_options(max_pixels: u64, invert: bool) -> ScanOptions {
     options.max_pixels = max_pixels;
     options.inverted = invert;
     options
+}
+
+fn read_generated_png(png: &[u8]) -> Result<GrayImage, Box<dyn Error>> {
+    if png.len() as u64 > MAX_ENCODED_BYTES {
+        return Err("encoded image exceeds the 64 MiB limit".into());
+    }
+    let reader = ImageReader::with_format(io::Cursor::new(png), ImageFormat::Png);
+    read_gray(reader, DEFAULT_MAX_PIXELS)
+}
+
+pub(super) fn verify_png(png: &[u8], data: &[u8], code: &QrCode, invert: bool) -> Result<(), Box<dyn Error>> {
+    let image = read_generated_png(png)?;
+    verify_symbol(GrayPixels::from(&image), data, code, invert)
+}
+
+pub(super) fn verify_grid(
+    png: &[u8],
+    codes: &crate::batch::BatchOutput<QrCode>,
+    expected: &[(usize, String)],
+    cli: &super::Cli,
+) -> Result<(), Box<dyn Error>> {
+    let image = read_generated_png(png).map_err(|err| format!("PNG grid verification failed: {err}"))?;
+    let columns = crate::batch::grid_columns(cli.grid_columns, codes.len())?;
+    let rows = codes.len().div_ceil(columns);
+    let stride = image.width() as usize;
+    let side = stride / columns;
+    if codes.len() != expected.len() || side == 0 || side * columns != stride || side * rows != image.height() as usize
+    {
+        return Err("PNG grid verification failed: unexpected layout".into());
+    }
+    // Scan each final cell independently. Identical payloads in separate
+    // cells are valid and a successful neighbor must not hide a missing code.
+    let mut cell = Vec::new();
+    for (index, (entry, (source, text))) in codes.iter().zip(expected).enumerate() {
+        let start = (index / columns) * side * stride + (index % columns) * side;
+        // A single column is already contiguous in the decoded grayscale image.
+        let raw = &image.as_raw()[start..];
+        let data = if columns == 1 {
+            &raw[..side * side]
+        } else {
+            cell.clear();
+            cell.reserve(side * side);
+            for row in raw.chunks(stride).take(side) {
+                cell.extend_from_slice(&row[..side]);
+            }
+            &cell
+        };
+        let pixels = GrayPixels::try_new(side as u32, side as u32, data)?;
+        verify_symbol(pixels, text.as_bytes(), entry.data(), cli.invert)
+            .map_err(|err| super::record_error(cli, index, *source, format!("PNG grid verification failed: {err}")))?;
+    }
+    Ok(())
+}
+
+// Unlike validate --expect, an extra or failed candidate invalidates a label.
+fn verify_symbol(pixels: GrayPixels<'_>, data: &[u8], code: &QrCode, invert: bool) -> Result<(), Box<dyn Error>> {
+    let candidates = RxingDecoder::new().scan_with_options(pixels, scan_options(DEFAULT_MAX_PIXELS, invert))?;
+    let symbol = match candidates.as_slice() {
+        [Ok(symbol)] => symbol,
+        [] => return Err("no QR code found".into()),
+        [Err(_)] => return Err("could not decode QR candidate".into()),
+        _ => return Err("expected exactly one QR candidate".into()),
+    };
+    let decoded = symbol.decoded();
+    if symbol.structured_append().is_some()
+        || decoded.version() != code.version()
+        || decoded.ec_level() != code.error_correction_level()
+    {
+        return Err("QR symbol metadata mismatch".into());
+    }
+    if decoded.data() != data {
+        return Err("QR payload mismatch".into());
+    }
+    Ok(())
 }
 
 pub(super) fn validate_image(path: &Path, expect: Option<&str>, print_payload: bool) -> Result<(), Box<dyn Error>> {
@@ -505,6 +582,58 @@ mod tests {
     use std::io::Cursor;
     use std::rc::Rc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn render_png(codes: impl IntoIterator<Item = QrCode>) -> Vec<u8> {
+        use crate::batch::{BatchEntry, BatchGridOptions, BatchOutput};
+
+        BatchOutput::from_entries(codes.into_iter().map(|code| BatchEntry::new("", code)))
+            .to_png_grid(BatchGridOptions::default())
+            .unwrap()
+    }
+
+    #[test]
+    fn verify_png_checks_raw_bytes_and_symbol_metadata() {
+        let data = b"\x00\xff\x80\n";
+        let code = QrCode::with_version(data, Version::Normal(2), EcLevel::M).unwrap();
+        let png = render_png([code.clone()]);
+        verify_png(&png, data, &code, false).unwrap();
+        // Both payloads have the same lossy UTF-8 representation.
+        let error = verify_png(&png, b"\x00\x80\xff\n", &code, false).unwrap_err();
+        assert_eq!(error.to_string(), "QR payload mismatch");
+        for (version, level) in [(Version::Normal(1), EcLevel::M), (Version::Normal(2), EcLevel::L)] {
+            let different = QrCode::with_version(data, version, level).unwrap();
+            let error = verify_png(&png, data, &different, false).unwrap_err();
+            assert_eq!(error.to_string(), "QR symbol metadata mismatch");
+        }
+        assert!(verify_png(&png[..png.len() / 2], data, &code, false).is_err());
+    }
+
+    #[test]
+    fn verify_png_rejects_blank_images_and_extra_candidates_even_when_one_matches() {
+        use crate::ModuleStorage;
+
+        let data = b"label";
+        let code = QrCode::new(data).unwrap();
+        let blank = GrayImage::from_pixel(128, 128, image::Luma([255]));
+        let png = qrcode_image::encode_to_format(&blank.into(), ImageFormat::Png).unwrap();
+        assert_eq!(verify_png(&png, data, &code, false).unwrap_err().to_string(), "no QR code found");
+
+        let mut damaged = code.clone();
+        for y in 0..code.width() {
+            for x in 0..code.width() {
+                if !code.is_functional(x, y) {
+                    damaged.set(x, y, !code[(x, y)]);
+                }
+            }
+        }
+        let error = verify_png(&render_png([damaged.clone()]), data, &code, false).unwrap_err();
+        assert_eq!(error.to_string(), "could not decode QR candidate");
+        for extra in [code.clone(), damaged] {
+            let png = render_png([code.clone(), extra]);
+            let error = verify_png(&png, data, &code, false).unwrap_err();
+            assert_eq!(error.to_string(), "expected exactly one QR candidate");
+        }
+    }
 
     #[test]
     fn bounded_reader_accepts_exact_eof_and_rejects_extra_encoded_bytes() {

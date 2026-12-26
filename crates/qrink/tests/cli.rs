@@ -13,15 +13,64 @@ fn version_uses_the_installed_name() {
 }
 
 #[test]
+fn check_only_reports_the_second_csv_column_and_recovers_from_a_missing_field() {
+    let mut child = cli()
+        .args([
+            "--batch",
+            "-",
+            "--batch-format",
+            "csv",
+            "--batch-column",
+            "2",
+            "--batch-check",
+            "--parallel",
+            "-f",
+            "png",
+            "--verify",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"1,private\n2\n3,other\n").unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    let report = String::from_utf8(result.stdout).unwrap();
+    assert!(!report.contains("private") && !report.contains("other"));
+    let rows = report.lines().collect::<Vec<_>>();
+    assert_eq!(rows.len(), 3);
+    assert!(rows[0].contains("\"ok\":true") && rows[2].contains("\"ok\":true"));
+    assert!(rows[1].contains("\"ok\":false") && rows[1].contains("no column 2"));
+}
+
+#[test]
+fn verify_rejects_excess_pixels_before_rendering() {
+    // A 29 × 300 pixel side exceeds both budgets. The scanner limit should
+    // be reported before the renderer attempts to allocate an RGBA buffer.
+    let result = cli().args(["-f", "png", "--verify", "--size", "300", "alpha"]).output().unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("verification") && stderr.contains("pixel"), "{stderr}");
+}
+
+#[test]
 fn raw_stdin_and_file_round_trip_without_text_conversion() {
     let dir = std::env::temp_dir().join(format!("qrink-roundtrip-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let data = b"\x00\xff\x80hello\r\n";
     std::fs::write(dir.join("data.bin"), data).unwrap();
-    for (input, image) in [("data.bin", "file.png"), ("-", "pipe.png")] {
+    for (input, image, options) in [
+        ("data.bin", "file.png", &[][..]),
+        ("-", "pipe.png", &[][..]),
+        ("data.bin", "verified-file.png", &["--verify"][..]),
+        ("-", "verified-pipe.png", &["--verify"][..]),
+    ] {
         let mut child = cli()
             .current_dir(&dir)
             .args(["--input", input, "-f", "png", "-o", image])
+            .args(options)
             .stdin(Stdio::piped())
             .spawn()
             .unwrap();
@@ -32,6 +81,10 @@ fn raw_stdin_and_file_round_trip_without_text_conversion() {
         let decoded = cli().current_dir(&dir).args(["decode", image, "--format", "raw"]).output().unwrap();
         assert!(decoded.status.success(), "{:?}", decoded.stderr);
         assert_eq!(decoded.stdout, data);
+    }
+    let baseline = std::fs::read(dir.join("file.png")).unwrap();
+    for image in ["pipe.png", "verified-file.png", "verified-pipe.png"] {
+        assert!(std::fs::read(dir.join(image)).unwrap() == baseline, "changed PNG for {image}");
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
