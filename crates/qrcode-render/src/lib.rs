@@ -6,15 +6,19 @@
 //!
 //! # Supported formats
 //!
-//! | Module  | Feature | Output type |
-//! |---------|---------|-------------|
-//! | `image` | `image` | PNG/JPEG via the `image` crate |
-//! | `svg`   | `svg`   | SVG XML string |
-//! | `eps`   | `eps`   | Encapsulated PostScript |
-//! | `html`  | `html`  | HTML table or CSS Grid |
-//! | `pic`   | `pic`   | PIC (troff) macros |
-//! | `string`| —       | Plain text with custom characters |
-//! | `unicode`| —      | Unicode block-element rendering |
+//! Text, Unicode and ANSI renderers work with the default features.
+//! Enable `image` for PNG and JPEG. The separate `qrcode-svg`, `qrcode-eps`,
+//! `qrcode-pic`, `qrcode-html` and `qrcode-pdf` crates provide vector and
+//! markup backends.
+//!
+//! ```
+//! use qrcode_render::{Color, Renderer};
+//!
+//! let cells = [Color::Dark, Color::Light, Color::Light, Color::Dark];
+//! let text = Renderer::<char>::new(&cells, 2, 1).try_build()?;
+//! assert!(!text.is_empty());
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 //!
 //! # Custom rendering
 //!
@@ -220,8 +224,7 @@ impl fmt::Display for RenderError {
     }
 }
 
-#[cfg(feature = "std")]
-impl std::error::Error for RenderError {}
+impl core::error::Error for RenderError {}
 
 /// A QR code renderer. This is a builder type which converts a bool-vector into
 /// an image.

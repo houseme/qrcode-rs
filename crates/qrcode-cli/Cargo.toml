@@ -16,3 +16,5 @@ qrcode-rs = { workspace = true, features = ["cli"] }
 [[bin]]
 name = "qrencodes"
 path = "src/main.rs"
+# The facade documents the same binary at target/doc/qrencodes.
+doc = false

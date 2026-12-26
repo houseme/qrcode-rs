@@ -51,8 +51,7 @@ impl fmt::Display for PluginError {
     }
 }
 
-#[cfg(feature = "std")]
-impl std::error::Error for PluginError {}
+impl core::error::Error for PluginError {}
 
 /// Runtime renderer configuration passed to renderer factories.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

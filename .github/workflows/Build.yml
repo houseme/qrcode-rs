@@ -128,6 +128,11 @@ jobs:
           cargo run -p qrcode-cli -- --help
       - name: Verify standalone qrink installation
         run: |
+          cargo tree --locked -p qrink -p qrcode-cli --edges normal --prefix none > "$RUNNER_TEMP/cli-tree"
+          if grep -E '^(rqrr|rxing) v' "$RUNNER_TEMP/cli-tree"; then
+            echo "Unexpected external decoder in the CLI dependency graph"
+            exit 1
+          fi
           cargo install --locked --path crates/qrink --root "$RUNNER_TEMP/qrink"
           "$RUNNER_TEMP/qrink/bin/qrink" --version
           "$RUNNER_TEMP/qrink/bin/qrink" --micro -e L -f json 12345

@@ -21,7 +21,6 @@ pub use eci::*;
 mod eci_string_builder;
 pub use eci_string_builder::*;
 mod global_histogram_binarizer;
-pub use global_histogram_binarizer::*;
 mod hybrid_binarizer;
 pub use hybrid_binarizer::*;
 mod perspective_transform;

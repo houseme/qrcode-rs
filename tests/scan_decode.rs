@@ -2,10 +2,11 @@
 
 #![cfg(all(feature = "decode-rxing", feature = "image"))]
 
-use image::{GrayImage, Luma, imageops};
+use image::{GrayImage, ImageFormat, Luma, Rgba, imageops};
 use qrcode_rs::bits::Bits;
 use qrcode_rs::decode::rxing::{DecodeError, RxingDecoder, ScanOptions};
 use qrcode_rs::decode::{GrayPixels, ScanSymbol};
+use qrcode_rs::render::image::encode_to_format;
 use qrcode_rs::structured_append::{SaError, StructuredAppend, reassemble_decoded};
 use qrcode_rs::{EcLevel, Mode, QrCode, Version};
 
@@ -42,10 +43,16 @@ fn assert_symbol(symbol: &ScanSymbol, code: &QrCode, payload: &[u8]) {
 }
 
 fn assert_roundtrip(code: &QrCode, payload: &[u8]) {
-    let symbol = scan_one(&render(code), false);
-    assert_symbol(&symbol, code, payload);
-    assert!(symbol.structured_append().is_none());
-    assert_eq!(symbol.into_decoded().into_data(), payload);
+    // Cover raw grayscale and externally supplied RGBA images.
+    let rgba = code.render::<Rgba<u8>>().module_dimensions(3, 3).build();
+    let png = encode_to_format(&rgba.into(), ImageFormat::Png).unwrap();
+    let from_png = image::load_from_memory_with_format(&png, ImageFormat::Png).unwrap().into_luma8();
+    for image in [render(code), from_png] {
+        let symbol = scan_one(&image, false);
+        assert_symbol(&symbol, code, payload);
+        assert!(symbol.structured_append().is_none());
+        assert_eq!(symbol.into_decoded().into_data(), payload);
+    }
 }
 
 fn forced(payload: &[u8], version: Version, ec: EcLevel, mode: Mode) -> QrCode {
@@ -118,7 +125,12 @@ fn normal_modes_binary_unicode_and_empty_payloads_round_trip() {
             assert_roundtrip(&code, data);
         }
     }
-    for data in [b"".as_slice(), "中文 QR 😀 café".as_bytes()] {
+    for data in [
+        b"".as_slice(),
+        "中文 QR 😀 café".as_bytes(),
+        b"\x00\xff\x80\n",
+        b"https://example.com/01/09520123456788/10/ABC1/21/12345?17=271231",
+    ] {
         let code = QrCode::new(data).unwrap();
         assert_roundtrip(&code, data);
     }
@@ -238,6 +250,53 @@ fn micro_m3_m_recovers_four_errors_without_spending_one_on_the_half_codeword() {
     }
     let symbol = scan_one(&image, false);
     assert_symbol(&symbol, &code, payload);
+}
+
+#[test]
+fn low_contrast_and_blurred_labels_preserve_payload_and_polarity() {
+    let payload = b"label-72";
+    let code = QrCode::new(payload).unwrap();
+    for range in [8, 16, 24] {
+        let mut frame = render(&code);
+        for pixel in frame.pixels_mut() {
+            pixel[0] = if pixel[0] == 0 { 112 } else { 112 + range };
+        }
+        let mut blurred = imageops::blur(&frame, 0.9);
+        assert_symbol(&scan_one(&blurred, false), &code, payload);
+        imageops::invert(&mut blurred);
+        assert_symbol(&scan_one(&blurred, true), &code, payload);
+    }
+    for level in [0, 112, 255] {
+        assert!(scan(&GrayImage::from_pixel(160, 160, Luma([level])), false).is_empty());
+    }
+    for span in [7, 8, 24, 25] {
+        let texture = GrayImage::from_fn(180, 180, |x, y| Luma([100 + ((x + 3 * y) % (span + 1)) as u8]));
+        assert!(scan(&texture, false).is_empty());
+    }
+}
+
+#[test]
+fn tilted_symbol_on_textured_background_survives_blur_and_uneven_light() {
+    let payload = b"https://example.com/items/01234";
+    let code = QrCode::new(payload).unwrap();
+    let label = render(&code);
+    let center = f64::from(label.width()) / 2.0;
+    for degrees in [-17.0_f64, 12.0, 33.0] {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let scene = GrayImage::from_fn(380, 340, |x, y| {
+            let (dx, dy) = (f64::from(x) - 187.0, f64::from(y) - 169.0);
+            let u = (cos * dx + sin * dy + center).floor() as i32;
+            let v = (cos * dy - sin * dx + center).floor() as i32;
+            let shade = (x / 6) as u8;
+            if let Some(pixel) = label.get_pixel_checked(u as u32, v as u32) {
+                Luma([shade + if pixel[0] == 0 { 20 } else { 185 }])
+            } else {
+                Luma([140 + ((x * 31 + y * 17) % 41) as u8 + shade])
+            }
+        });
+        let blurred = imageops::blur(&scene, 1.1);
+        assert_symbol(&scan_one(&blurred, false), &code, payload);
+    }
 }
 
 #[test]

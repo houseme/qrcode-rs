@@ -60,9 +60,6 @@ proptest = "1.12.0"
 rayon = "1.12.0"
 reference-qrcode = { package = "qrcode", version = "0.15" }
 rqrr = { version = "0.11.0", default-features = false }
-num = "=0.4.3"
-once_cell = "=1.21.4"
-thiserror = "=2.0.21"
 serde = { version = "1.0.230", default-features = false, features = ["derive", "alloc"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["alloc"] }
 tokio = { version = "1.54.2", default-features = false, features = ["rt"] }
@@ -101,7 +98,7 @@ proptest = { workspace = true }
 reference-qrcode = { workspace = true }
 
 [features]
-# A dependency-free profile for the core, string, and optional SVG crates.
+# Marker for the workspace-only facade profile. Pair with --no-default-features.
 # Enable SVG explicitly when it is needed: `--features minimal,svg`.
 minimal = []
 default = ["std", "image", "svg", "pic", "eps", "html", "pdf"]
@@ -139,8 +136,7 @@ batch-zip-deflate = ["std", "dep:flate2"]
 # Enables async rendering helpers backed by tokio::task::spawn_blocking.
 async = ["std", "dep:tokio"]
 # Enables the `qrencodes` CLI binary (pulls in clap + all render backends).
-# The library stays zero-dependency when this feature is off.
-cli = ["dep:clap", "dep:serde", "dep:serde_json", "serde_json/std", "parallel", "image", "svg", "eps", "pic", "html", "pdf", "decode-rqrr", "decode-rxing"]
+cli = ["dep:clap", "dep:serde", "dep:serde_json", "serde_json/std", "parallel", "image", "svg", "eps", "pic", "html", "pdf", "decode-rxing"]
 # Enables the `rqrr`-backed `RqrrDecoder` (decoding QR codes back to data).
 # Pulls in `rqrr` + the `image` renderer (used to feed grayscale into the decoder).
 decode-rqrr = ["image", "qrcode-decode/rqrr"]

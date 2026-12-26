@@ -15,6 +15,20 @@ inversion and no backend retry chain. The new 2.2 backend error type is
 Existing published rqrr APIs, no_std default behavior and text/JSON/raw output
 contracts remain separate and unchanged.
 
+## Standalone scanner in the development checkout
+
+The standalone `rxing` feature now requires only `std` and `qrcode-core`.
+The private geometry uses the actual `f32` coordinate type, size checks
+consult the existing dimension table and backend errors write directly to
+the formatter. These changes remove `num` and `thiserror` from the scanner.
+Historical audits remain in the store. The facade's `decode-rxing` feature
+continues to include the image stack.
+
+```sh
+cargo tree --locked -p qrcode-decode --features rxing --edges normal,build
+cargo test --locked -p qrcode-decode --features rxing
+```
+
 ## Source review and provenance
 
 The upstream archive checksum and each retained original/derived source hash

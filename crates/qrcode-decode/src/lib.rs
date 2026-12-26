@@ -6,9 +6,9 @@
 //! working from a camera frame or an embedded framebuffer can implement
 //! [`QrDecoder`] without pulling in `image`.
 //!
-//! Encoding is the primary mission of this crate; decoding is bridged via an
-//! opt-in adapter (see the `rqrr` feature). Implementing [`QrDecoder`]
-//! for your own decoder is always available.
+//! Enable `rxing` for the built-in Normal and Micro QR scanner, or `rqrr`
+//! for the optional Normal QR adapter. Both accept borrowed grayscale
+//! frames. The `image` feature only adds conversion from `image::GrayImage`.
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![deny(missing_docs)]

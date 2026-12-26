@@ -6,7 +6,7 @@
 
 use crate::engine::{
     Exceptions,
-    common::{BitArray, BitMatrix, Result},
+    common::{BIT_FIELD_BASE_BITS, BitMatrix, Result},
 };
 
 pub type PatternType = u16;
@@ -528,12 +528,14 @@ pub fn FindLeftGuardBy<const LEN: usize, Pred: Fn(&PatternView, Option<f32>) -> 
     Err(Exceptions::ILLEGAL_STATE)
 }
 
+#[cfg(test)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Color {
     White = 0,
     Black = 1,
 }
 
+#[cfg(test)]
 impl<T: Into<PatternType>> From<T> for Color {
     fn from(value: T) -> Self {
         match value.into() {
@@ -544,36 +546,34 @@ impl<T: Into<PatternType>> From<T> for Color {
 }
 
 pub fn GetPatternRowTP(matrix: &BitMatrix, r: u32, pr: &mut PatternRow, transpose: bool) {
-    let row = if transpose { matrix.getCol(r) } else { matrix.getRow(r) };
-
-    // Compute the run-length pattern directly from the bit array, avoiding an
-    // intermediate Vec<bool> allocation (this runs for every scanned image row).
-    GetPatternRowFromBits(&row, pr)
-}
-
-/// Run-length-encode a BitArray row into `p_row` (white run first, per `PatternRow` convention).
-fn GetPatternRowFromBits(b_row: &BitArray, p_row: &mut PatternRow) {
-    p_row.0.clear();
-
-    let mut current_color = Color::White;
-    let mut count: PatternType = 0;
-
-    for i in 0..b_row.get_size() {
-        let this_color = if b_row.get(i) { Color::Black } else { Color::White };
-        if current_color != this_color {
-            p_row.0.push(count);
-            count = 0;
-            current_color = this_color;
+    let column;
+    let (words, width) = if transpose {
+        column = matrix.getCol(r);
+        (column.getBitArray(), column.get_size())
+    } else {
+        (matrix.row_words(r), matrix.getWidth() as usize)
+    };
+    pr.0.clear();
+    // LSB-first. Compare each pixel with its left neighbor, starting on white.
+    // Only visit transitions, including a possible change at a word boundary.
+    let mut carry = 0;
+    let mut start = 0;
+    for (index, &word) in words.iter().enumerate() {
+        let mut changes = word ^ ((word << 1) | carry);
+        carry = word >> (BIT_FIELD_BASE_BITS - 1);
+        while changes != 0 {
+            let end = index * BIT_FIELD_BASE_BITS + changes.trailing_zeros() as usize;
+            if end >= width {
+                break; // Ignore padding beyond the last pixel.
+            }
+            pr.0.push((end - start) as PatternType);
+            start = end;
+            changes &= changes - 1;
         }
-        count += 1;
     }
-
-    if count != 0 {
-        p_row.0.push(count);
-    }
-
-    if current_color == Color::Black {
-        p_row.0.push(0);
+    pr.0.push((width - start) as PatternType);
+    if pr.0.len().is_multiple_of(2) {
+        pr.0.push(0); // A black final run needs a zero-length trailing white run.
     }
 }
 
@@ -619,6 +619,40 @@ mod tests {
 
     use super::{GetPatternRow, PatternRow, PatternView};
     const N: usize = 33;
+
+    #[test]
+    fn packed_runs_match_pixel_reference_at_word_edges() {
+        let word = super::BIT_FIELD_BASE_BITS;
+        let mut actual = PatternRow::default();
+        let mut expected = PatternRow::default();
+        for width in [1, 7, word - 1, word, word + 1, 2 * word, 2 * word + 3, 32768] {
+            for pattern in 0..6 {
+                let mut matrix = super::BitMatrix::new(width as u32, 1).unwrap();
+                let mut column = super::BitMatrix::new(1, width as u32).unwrap();
+                let mut pixels = vec![0u16; width];
+                for (x, pixel) in pixels.iter_mut().enumerate() {
+                    let black = match pattern {
+                        0 => false,
+                        1 => true,
+                        2 => x % 2 == 0,
+                        3 => x >= word,
+                        4 => (word - 1..=word).contains(&x),
+                        _ => (x * 37 + 9) % 97 < 25,
+                    };
+                    if black {
+                        matrix.set(x as u32, 0);
+                        column.set(0, x as u32);
+                        *pixel = 1;
+                    }
+                }
+                GetPatternRow(&pixels, &mut expected);
+                super::GetPatternRowTP(&matrix, 0, &mut actual, false);
+                assert_eq!(actual.0, expected.0, "width={width}, pattern={pattern}");
+                super::GetPatternRowTP(&column, 0, &mut actual, true);
+                assert_eq!(actual.0, expected.0, "height={width}, pattern={pattern}");
+            }
+        }
+    }
 
     #[test]
     fn all_white() {

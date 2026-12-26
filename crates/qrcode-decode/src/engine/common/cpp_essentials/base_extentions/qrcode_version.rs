@@ -6,8 +6,6 @@
  */
 // SPDX-License-Identifier: Apache-2.0
 
-use num::Integer;
-
 use crate::engine::common::{BitMatrix, Result};
 use crate::engine::qrcode::common::{
     MICRO_VERSIONS, MODEL1_VERSIONS, RMQR_VERSIONS, VERSION_DECODE_INFO, VERSIONS, Version, VersionRef,
@@ -187,16 +185,7 @@ impl Version {
             Type::Model1 => size.x == size.y && size.x >= 21 && size.x <= 145 && (size.x % 4 == 1),
             Type::Model2 => size.x == size.y && size.x >= 21 && size.x <= 177 && (size.x % 4 == 1),
             Type::Micro => size.x == size.y && size.x >= 11 && size.x <= 17 && (size.x % 2 == 1),
-            Type::RectMicro => {
-                size.x != size.y
-                    && size.x.is_odd()
-                    && size.y.is_odd()
-                    && size.x >= 27
-                    && size.x <= 139
-                    && size.y >= 7
-                    && size.y <= 17
-                    && Self::IndexOf(&RMQR_SIZES, size) != -1
-            }
+            Type::RectMicro => RMQR_SIZES.contains(&size),
         }
     }
     pub fn HasValidSizeType(bitMatrix: &BitMatrix, qr_type: Type) -> bool {
@@ -210,13 +199,9 @@ impl Version {
             || Self::HasValidSizeType(matrix, Type::RectMicro)
     }
 
-    fn IndexOf(_points: &[PointI], search: PointI) -> i32 {
-        RMQR_SIZES.iter().position(|p| *p == search).map(|x| x as i32).unwrap_or(-1)
-    }
-
     pub fn NumberPoint(size: PointI) -> u32 {
         if size.x != size.y {
-            (Self::IndexOf(&RMQR_SIZES, size) + 1) as u32
+            RMQR_SIZES.iter().position(|&p| p == size).map_or(0, |i| i as u32 + 1)
         } else if Self::IsValidSize(size, Type::Model2) {
             ((size.x - 17) / 4) as u32
         } else if Self::IsValidSize(size, Type::Micro) {

@@ -85,6 +85,33 @@ impl BitMatrix {
         // bits = new int[rowSize * height];
     }
 
+    /// Fill a fresh matrix from a black/white frame. If a gray pixel occurs,
+    /// restore the empty matrix so the caller can use adaptive thresholding.
+    pub(super) fn try_fill_binary(&mut self, pixels: &[u8]) -> bool {
+        debug_assert_eq!(pixels.len(), self.width as usize * self.height as usize);
+        let mut previous: &[u8] = &[];
+        for (y, row) in pixels.chunks_exact(self.width as usize).enumerate() {
+            let start = y * self.row_size;
+            if row == previous {
+                // Scaled QR images repeat each module row many times.
+                self.bits.copy_within(start - self.row_size..start, start);
+                continue;
+            }
+            for (x, &pixel) in row.iter().enumerate() {
+                match pixel {
+                    0 => self.set(x as u32, y as u32),
+                    255 => {}
+                    _ => {
+                        self.bits[..start + self.row_size].fill(0);
+                        return false;
+                    }
+                }
+            }
+            previous = row;
+        }
+        true
+    }
+
     /**
      * Gets the requested bit, where true means black.
      *
@@ -287,6 +314,11 @@ impl BitMatrix {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn row_words(&self, y: u32) -> &[BaseType] {
+        let start = y as usize * self.row_size;
+        &self.bits[start..start + self.row_size]
     }
 
     /**
@@ -619,6 +651,24 @@ impl From<&BitMatrix> for Vec<bool> {
 #[cfg(test)]
 mod boundary_tests {
     use super::*;
+
+    #[test]
+    fn gray_fallback_clears_partial_rows_and_word_padding() {
+        let width = BASE_BITS + 1;
+        let mut pixels = vec![0; width * 3];
+        let empty = BitMatrix::new(width as u32, 3).unwrap();
+        let mut matrix = empty.clone();
+        for i in [0, width - 1, pixels.len() - 1] {
+            pixels[i] = 254;
+            assert!(!matrix.try_fill_binary(&pixels));
+            assert_eq!(matrix, empty);
+            pixels[i] = 0;
+        }
+        assert!(matrix.try_fill_binary(&pixels));
+        matrix.flip_self();
+        assert_eq!(matrix, empty);
+    }
+
     #[test]
     fn reads_reject_invalid_coordinates_before_offset_calculation() {
         let mut matrix = BitMatrix::new(1, 2).unwrap();

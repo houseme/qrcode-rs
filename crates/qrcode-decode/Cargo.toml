@@ -14,9 +14,6 @@ readme = "README.md"
 image = { workspace = true, optional = true }
 qrcode-core = { workspace = true }
 rqrr = { workspace = true, optional = true }
-num = { workspace = true, optional = true }
-once_cell = { workspace = true, optional = true }
-thiserror = { workspace = true, optional = true }
 
 [features]
 default = []
@@ -27,4 +24,4 @@ image = ["dep:image"]
 # Enables the `rqrr`-backed decoder adapter.
 rqrr = ["dep:rqrr"]
 # Enables the full pure-Rust Normal/Micro and Structured Append scanner.
-rxing = ["std", "dep:num", "dep:once_cell", "dep:thiserror"]
+rxing = ["std"]

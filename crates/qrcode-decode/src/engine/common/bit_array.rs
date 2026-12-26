@@ -21,8 +21,6 @@
 
 use std::{cmp, fmt};
 
-use num::traits::ops::overflowing::OverflowingSub;
-
 use crate::engine::Exceptions;
 use crate::engine::common::Result;
 
@@ -180,51 +178,7 @@ impl BitArray {
         self.bits.fill(0);
     }
 
-    /**
-     * Efficient method to check if a range of bits is set, or not set.
-     *
-     * @param start start of range, inclusive.
-     * @param end end of range, exclusive
-     * @param value if true, checks that bits in range are set, otherwise checks that they are not set
-     * @return true iff all bits are set or not set in range, according to value argument
-     * @throws IllegalArgumentException if end is less than start or the range is not contained in the array
-     */
-    pub fn isRange(&self, start: usize, end: usize, value: bool) -> Result<bool> {
-        let mut end = end;
-        if end < start || end > self.size {
-            return Err(Exceptions::ILLEGAL_ARGUMENT);
-        }
-        if end == start {
-            return Ok(true); // empty range matches
-        }
-        end -= 1; // will be easier to treat this as the last actually set bit -- inclusive
-        let firstInt = start / BASE_BITS;
-        let lastInt = end / BASE_BITS;
-        for (i, cell) in self.bits.iter().enumerate().take(lastInt + 1).skip(firstInt) {
-            //for (int i = firstInt; i <= lastInt; i++) {
-            let firstBit = if i > firstInt { 0 } else { start & SHIFT_BITS };
-            let lastBit = if i < lastInt { SHIFT_BITS } else { end & SHIFT_BITS };
-            // Ones from firstBit to lastBit, inclusive
-            let (mask, _): (BaseType, _) = (2 << lastBit).overflowing_sub(&(1 << firstBit));
-            // let mask: u128 = (2 << lastBit) - (1 << firstBit);
-
-            // Return false if we're looking for 1s and the masked cell isn't all 1s (that is,
-            // equals the mask, or we're looking for 0s and the masked portion is not all 0s
-            if (*cell & mask as BaseType) != (if value { mask as BaseType } else { 0 }) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    /**
-     * Appends the least-significant bits, from value, in order from most-significant to
-     * least-significant. For example, appending 6 bits from 0x000001E will append the bits
-     * 0, 1, 1, 1, 1, 0 in that order.
-     *
-     * @param value {@code int} containing bits to append
-     * @param numBits bits from value to append
-     */
+    /// XOR two equally sized bit arrays in place.
     pub fn xor(&mut self, other: &BitArray) -> Result<()> {
         self.reversed = None;
         if self.size != other.size {

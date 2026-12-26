@@ -1,7 +1,7 @@
-//! Scan prepared grayscale frames. Encoding and rendering are outside timing.
+//! Scan grayscale frames, encode PNGs and read them back. Rendering is outside timing.
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use image::{GrayImage, Luma};
+use image::{DynamicImage, GrayImage, ImageFormat, Luma, Rgba};
 #[cfg(feature = "decode-rqrr")]
 use qrcode_rs::decode::rqrr::RqrrDecoder;
 use qrcode_rs::decode::rxing::RxingDecoder;
@@ -46,5 +46,30 @@ fn bench_decode(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_decode);
+fn bench_png_readback(c: &mut Criterion) {
+    let mut group = c.benchmark_group("png_readback");
+    let uri = "https://example.com/01/09520123456788/10/ABC1/21/12345?17=271231";
+    let code = QrCode::new(uri).unwrap();
+    for (name, size, dark) in [("label", 10, 0), ("large", 40, 0), ("gray", 10, 48)] {
+        let rgba =
+            code.render::<Rgba<u8>>().module_dimensions(size, size).dark_color(Rgba([dark, dark, dark, 255])).build();
+        let luma = code.render::<Luma<u8>>().module_dimensions(size, size).dark_color(Luma([dark])).build();
+        for (id, frame) in [(name.to_owned(), DynamicImage::from(rgba)), (format!("{name}_luma"), luma.into())] {
+            let encode = || qrcode_rs::render::image::encode_to_format(black_box(&frame), ImageFormat::Png).unwrap();
+            let png = encode();
+            let readback = || {
+                let gray = image::load_from_memory_with_format(black_box(&png), ImageFormat::Png).unwrap().into_luma8();
+                RxingDecoder::new().decode(GrayPixels::from(&gray)).unwrap()
+            };
+            let decoded = readback();
+            assert_eq!(decoded.len(), 1);
+            assert_eq!(decoded[0].data(), uri.as_bytes());
+            group.bench_function(BenchmarkId::new("encode", &id), |b| b.iter(encode));
+            group.bench_function(id, |b| b.iter(readback));
+        }
+    }
+    group.finish();
+}
+
+criterion_group!(benches, bench_decode, bench_png_readback);
 criterion_main!(benches);

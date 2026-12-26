@@ -9,13 +9,37 @@ bitstream parsing, and optional `rqrr` and `rxing` image adapters.
 qrcode-decode = "2.0"
 ```
 
-Use the facade crate when you want encoding, rendering, parsing, and decoding
-from one dependency:
+## Scan a raw frame
+
+Enable just `rxing` when your camera or application already provides
+grayscale pixels. In this checkout the scanner uses only Rust `std` and
+`qrcode-core`. The 2.3.1 release still pulls additional numeric and error
+formatting dependencies.
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.0", features = ["decode-rqrr"] }
+qrcode-decode = { version = "2.3", features = ["rxing"] }
 ```
+
+```rust
+use qrcode_decode::{GrayPixels, rxing::{RxingDecoder, ScanOptions}};
+
+fn scan(frame: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let pixels = GrayPixels::try_new(640, 480, frame)?;
+    let mut options = ScanOptions::default();
+    options.max_pixels = 640 * 480;
+    options.max_results = 4;
+    for candidate in RxingDecoder::new().scan_with_options(pixels, options)? {
+        let symbol = candidate?;
+        println!("{:?}", symbol.decoded().version());
+    }
+    Ok(())
+}
+```
+
+The borrowed frame needs exactly 307,200 bytes, one per pixel in row
+order. The pixel limit excludes working memory. For file decoding, supply
+an image codec separately or use the facade's `decode-rxing` feature.
 
 ## Features
 
@@ -38,7 +62,10 @@ Successful `ScanSymbol` values retain original payload bytes, version, EC level,
 and a checked Structured Append header. `QrDecoder::decode` is strict: any
 retained candidate failure returns an error. `ScanOptions` controls input,
 finder/candidate limits and explicit inverted polarity; no result is silently
-truncated. Normal and Micro QR share one binarization and finder search.
+truncated. Normal and Micro QR share one binary matrix and finder search.
+For frames at least 40 pixels wide and tall with a luminance range of
+8–24 levels, the scanner uses the midpoint of the frame's range to
+separate faint modules from the background.
 
 The `rxing` feature uses a private QR engine derived from rxing 0.9.3. It retains
 raw-byte handling and ECI metadata without text conversion. The external rxing

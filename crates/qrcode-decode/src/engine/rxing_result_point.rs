@@ -264,41 +264,36 @@ impl std::ops::Mul<Point> for u32 {
     }
 }
 
-impl<T> PointT<T>
-where
-    T: std::ops::Mul<Output = T> + std::ops::Sub<Output = T> + num::traits::real::Real,
-    PointT<T>: std::ops::Div<T, Output = PointT<T>>,
-{
-    pub fn dot(self, p: Self) -> T {
+impl PointF {
+    pub fn dot(self, p: Self) -> f32 {
         self.x * p.x + self.y * p.y
     }
 
-    pub fn cross(self, p: Self) -> T {
+    pub fn cross(self, p: Self) -> f32 {
         self.x * p.y - p.x * self.y
     }
 
     /// L1 norm
-    pub fn sumAbsComponent(self) -> T {
+    pub fn sumAbsComponent(self) -> f32 {
         self.x.abs() + self.y.abs()
     }
 
     /// L2 norm
-    pub fn length(self) -> T {
+    pub fn length(self) -> f32 {
         self.x.hypot(self.y)
     }
 
     /// L-inf norm
-    pub fn maxAbsComponent(self) -> T {
+    pub fn maxAbsComponent(self) -> f32 {
         self.x.abs().max(self.y.abs())
-        // f32::max(self.x.abs(), self.y.abs())
     }
 
-    pub fn squaredDistance(self, p: Self) -> T {
+    pub fn squaredDistance(self, p: Self) -> f32 {
         let diff = self - p;
         diff.x * diff.x + diff.y * diff.y
     }
 
-    pub fn distance(self, p: Self) -> T {
+    pub fn distance(self, p: Self) -> f32 {
         (self - p).length()
     }
 
@@ -306,15 +301,12 @@ where
         Self::new(self.x.abs(), self.y.abs())
     }
 
-    pub fn fold<U, F: Fn(T, T) -> U>(self, f: F) -> U {
+    pub fn fold<U, F: Fn(f32, f32) -> U>(self, f: F) -> U {
         f(self.x, self.y)
     }
 
-    pub fn middle(self, p: Self) -> Self
-    where
-        T: From<u8>,
-    {
-        (self + p) / 2.into()
+    pub fn middle(self, p: Self) -> Self {
+        (self + p) / 2.0
     }
 
     pub fn normalized(self) -> Self {
@@ -325,11 +317,8 @@ where
         self / Self::maxAbsComponent(self)
     }
 
-    pub fn mainDirection(self) -> Self
-    where
-        T: From<u8>,
-    {
-        if self.x.abs() > self.y.abs() { Self::new(self.x, 0.into()) } else { Self::new(0.into(), self.y) }
+    pub fn mainDirection(self) -> Self {
+        if self.x.abs() > self.y.abs() { Self::new(self.x, 0.0) } else { Self::new(0.0, self.y) }
     }
 
     pub fn round(self) -> Self {
@@ -340,11 +329,8 @@ where
     /// This is sort of the inverse operation of the PointI(PointF) conversion constructor.
     /// See also the documentation of the GridSampler API.
     #[inline(always)]
-    pub fn centered(self) -> PointT<f32>
-    where
-        T: Into<f32>,
-    {
-        PointT::new(self.x.floor().into() + 0.5, self.y.floor().into() + 0.5)
+    pub fn centered(self) -> Self {
+        PointT::new(self.x.floor() + 0.5, self.y.floor() + 0.5)
     }
 
     pub fn floor(self) -> Self {
@@ -354,7 +340,7 @@ where
     /**
      * Returns the z component of the cross product between vectors BC and BA.
      */
-    pub fn crossProductZ(a: PointT<T>, b: PointT<T>, c: PointT<T>) -> T {
+    pub fn crossProductZ(a: Self, b: Self, c: Self) -> f32 {
         ((c.x - b.x) * (a.y - b.y)) - ((c.y - b.y) * (a.x - b.x))
     }
 }

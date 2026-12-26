@@ -1,55 +1,69 @@
 // Modified derivative of rxing 0.9.3; see engine/ORIGIN.md and source-provenance.json.
-use thiserror::Error;
+use std::fmt;
 
 /// Error categories returned by the private QR decoding engine.
 ///
 /// This type derives from rxing 0.9.3, but is owned by qrcode-decode and has a
 /// distinct Rust type identity from `rxing::Exceptions`.
-#[derive(Error, Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Exceptions {
     /// The private engine reported this error category.
-    #[error("IllegalArgumentException{}", if .0.is_empty() { String::new() } else { format!(" - {}", .0) })]
     IllegalArgumentException(String),
     /// The private engine reported this error category.
-    #[error("UnsupportedOperationException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     UnsupportedOperationException(String),
     /// The private engine reported this error category.
-    #[error("IllegalStateException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     IllegalStateException(String),
     /// The private engine reported this error category.
-    #[error("ArithmeticException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     ArithmeticException(String),
     /// The private engine reported this error category.
-    #[error("NotFoundException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     NotFoundException(String),
     /// The private engine reported this error category.
-    #[error("FormatException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     FormatException(String),
     /// The private engine reported this error category.
-    #[error("ChecksumException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     ChecksumException(String),
     /// The private engine reported this error category.
-    #[error("ReaderException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     ReaderException(String),
     /// The private engine reported this error category.
-    #[error("WriterException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     WriterException(String),
     /// The private engine reported this error category.
-    #[error("ReedSolomonException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     ReedSolomonException(String),
     /// The private engine reported this error category.
-    #[error("IndexOutOfBoundsException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     IndexOutOfBoundsException(String),
     /// The private engine reported this error category.
-    #[error("RuntimeException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     RuntimeException(String),
     /// The private engine reported this error category.
-    #[error("ParseException{}", if .0.is_empty() { String::new()  } else { format!(" - {}", .0) })]
     ParseException(String),
     /// The private engine reported this error category.
-    #[error("ReaderDecodeException")]
     ReaderDecodeException(),
 }
+
+impl fmt::Display for Exceptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (name, message) = match self {
+            Self::IllegalArgumentException(msg) => ("IllegalArgumentException", msg),
+            Self::UnsupportedOperationException(msg) => ("UnsupportedOperationException", msg),
+            Self::IllegalStateException(msg) => ("IllegalStateException", msg),
+            Self::ArithmeticException(msg) => ("ArithmeticException", msg),
+            Self::NotFoundException(msg) => ("NotFoundException", msg),
+            Self::FormatException(msg) => ("FormatException", msg),
+            Self::ChecksumException(msg) => ("ChecksumException", msg),
+            Self::ReaderException(msg) => ("ReaderException", msg),
+            Self::WriterException(msg) => ("WriterException", msg),
+            Self::ReedSolomonException(msg) => ("ReedSolomonException", msg),
+            Self::IndexOutOfBoundsException(msg) => ("IndexOutOfBoundsException", msg),
+            Self::RuntimeException(msg) => ("RuntimeException", msg),
+            Self::ParseException(msg) => ("ParseException", msg),
+            Self::ReaderDecodeException() => return f.write_str("ReaderDecodeException"),
+        };
+        f.write_str(name)?;
+        if !message.is_empty() {
+            write!(f, " - {message}")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for Exceptions {}
 
 impl Exceptions {
     /// An empty diagnostic for this error category.

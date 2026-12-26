@@ -41,28 +41,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build the dependency-free facade
+      - name: Build the minimal facade
         run: cargo check --locked --no-default-features --features minimal
-      - name: Assert no registry dependencies are selected
-        shell: python
+      - name: Check minimal facade and standalone scanner dependencies
+        shell: bash
         run: |
-          import json
-          import pathlib
-          import subprocess
-
-          metadata = json.loads(subprocess.check_output([
-              "cargo", "metadata", "--locked", "--no-deps", "--format-version", "1",
-          ], text=True))
-          members = set(metadata["workspace_members"])
-          allowed = {
-              f'{package["name"]} v{package["version"]} ({pathlib.Path(package["manifest_path"]).parent})'
-              for package in metadata["packages"] if package["id"] in members
-          }
-          tree = subprocess.check_output([
-              "cargo", "tree", "--locked", "-p", "qrcode-rs",
-              "--no-default-features", "--features", "minimal", "--edges", "normal",
-              "--prefix", "none", "--format", "{p}",
-          ], text=True)
-          unexpected = {line.removesuffix(" (*)") for line in tree.splitlines()} - allowed
-          if unexpected:
-              raise SystemExit(f"minimal selected non-workspace dependencies: {sorted(unexpected)}")
+          set -eo pipefail
+          cargo tree --locked --workspace --depth 0 --prefix none | sort -u > "$RUNNER_TEMP/members"
+          cargo tree --locked -p qrcode-rs --no-default-features --features minimal --edges normal,build --prefix none |
+            sed 's/ (\*)$//' | sort -u > "$RUNNER_TEMP/minimal"
+          comm -23 "$RUNNER_TEMP/minimal" "$RUNNER_TEMP/members" > "$RUNNER_TEMP/unexpected"
+          cat "$RUNNER_TEMP/unexpected"
+          test ! -s "$RUNNER_TEMP/unexpected"
+          cargo tree --locked -p qrcode-core -p qrcode-decode --depth 0 --prefix none |
+            sed '/^$/d' | sort -u > "$RUNNER_TEMP/scanner-expected"
+          cargo tree --locked -p qrcode-decode --features rxing --edges normal,build --prefix none |
+            sort -u > "$RUNNER_TEMP/scanner"
+          diff -u "$RUNNER_TEMP/scanner-expected" "$RUNNER_TEMP/scanner"

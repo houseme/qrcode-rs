@@ -1,16 +1,32 @@
 //! Image decoding for normal and Micro QR symbols with the optional pure Rust
 //! QR engine derived from rxing 0.9.3. Structured Append headers are retained
 //! with their payloads.
+//!
+//! With just the `rxing` feature, scan a packed grayscale frame without
+//! loading a file or importing an image codec. Set limits for your device.
+//!
+//! ```
+//! use qrcode_decode::{GrayPixels, rxing::{RxingDecoder, ScanOptions}};
+//!
+//! let frame = vec![255; 640 * 480];
+//! let pixels = GrayPixels::try_new(640, 480, &frame)?;
+//! let mut options = ScanOptions::default();
+//! options.max_pixels = 640 * 480;
+//! options.max_results = 4;
+//! let candidates = RxingDecoder::new().scan_with_options(pixels, options)?;
+//! assert!(candidates.is_empty());
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 use alloc::vec::Vec;
 use core::fmt;
 
 use crate::engine::common::cpp_essentials::{ConcentricPattern, DecoderResult, StructuredAppendInfo};
-use crate::engine::common::{BitMatrix, DetectorRXingResult, HybridBinarizer};
+use crate::engine::common::{BitMatrix, DetectorRXingResult, binarize};
 use crate::engine::qrcode::common::{ErrorCorrectionLevel, FormatInformation, Version as BackendVersion};
 use crate::engine::qrcode::cpp_port::decoder::{CorrectErrors, Decode, DecodeBitStream};
 use crate::engine::qrcode::cpp_port::detector::{GenerateFinderPatternSets, SampleMQR, SampleQR};
-use crate::engine::{Binarizer, Exceptions, Luma8Source};
+use crate::engine::{Exceptions, Luma8Source};
 use qrcode_core::{EcLevel, Version};
 
 use crate::{DecodedQrCode, GrayPixels, GrayPixelsError, QrDecoder};
@@ -42,8 +58,7 @@ pub struct ScanOptions {
     pub try_harder: bool,
     /// Decode the opposite black/white polarity. Defaults to `false`.
     ///
-    /// This makes one copy of the binarized bit matrix and flips its bits;
-    /// it does not allocate a second grayscale frame or retry normal polarity.
+    /// Flips the owned bit matrix in place without retrying normal polarity.
     pub inverted: bool,
 }
 
@@ -229,25 +244,15 @@ impl RxingDecoder {
         let pending_limit = validate_input(image, options)?;
         let source =
             Luma8Source::new_with_slice(image.data, image.width(), image.height()).map_err(DecodeError::Backend)?;
-        let binarizer = HybridBinarizer::new(source);
-        let original = match binarizer.get_black_matrix() {
+        let mut matrix = match binarize(&source) {
             Ok(matrix) => matrix,
             Err(Exceptions::NotFoundException(_)) => return Ok(Vec::new()),
             Err(error) => return Err(DecodeError::Backend(error)),
         };
-        let inverted;
-        let matrix = if options.inverted {
-            inverted = {
-                let mut copy = original.clone();
-                copy.flip_self();
-                copy
-            };
-            &inverted
-        } else {
-            original
-        };
-
-        let mut finders = finder::find_bounded(matrix, options.try_harder, options.max_finder_patterns)?;
+        if options.inverted {
+            matrix.flip_self();
+        }
+        let mut finders = finder::find_bounded(&matrix, options.try_harder, options.max_finder_patterns)?;
         let sets = GenerateFinderPatternSets(&mut finders);
         let mut good_finders = Vec::new();
         let mut pending = Vec::new();
@@ -256,7 +261,7 @@ impl RxingDecoder {
             if ownership.overlaps(&good_finders) {
                 continue;
             }
-            let Ok(sampled) = SampleQR(matrix, &set) else { continue };
+            let Ok(sampled) = SampleQR(&matrix, &set) else { continue };
             let result = Decode(sampled.getBits())
                 .map_err(DecodeError::Backend)
                 .and_then(|decoded| scan_symbol(decoded, sampled.getBits()));
@@ -267,7 +272,7 @@ impl RxingDecoder {
             if ownership.overlaps(&good_finders) {
                 continue;
             }
-            let Ok(sampled) = SampleMQR(matrix, finder) else { continue };
+            let Ok(sampled) = SampleMQR(&matrix, finder) else { continue };
             let result = decode_micro(sampled.getBits()).and_then(|decoded| scan_symbol(decoded, sampled.getBits()));
             retain_candidate(&mut pending, &mut good_finders, ownership, result, pending_limit)?;
         }
@@ -612,6 +617,9 @@ mod tests {
     #[test]
     fn error_sources_retain_backend_and_view_errors() {
         use core::error::Error;
+        assert_eq!(BackendError::CHECKSUM.to_string(), "ChecksumException");
+        assert_eq!(BackendError::format_with("bad mode").to_string(), "FormatException - bad mode");
+        assert_eq!(BackendError::ReaderDecodeException().to_string(), "ReaderDecodeException");
         let error = DecodeError::Backend(Exceptions::CHECKSUM);
         assert!(error.source().unwrap().downcast_ref::<Exceptions>().is_some());
         let error = DecodeError::InvalidImage(GrayPixelsError::BufferLengthMismatch { expected: 4, actual: 1 });

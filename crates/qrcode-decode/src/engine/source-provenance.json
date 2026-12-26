@@ -12,7 +12,7 @@
       "upstream_path": "src/exceptions.rs",
       "upstream_sha256": "8eb55e83d00494f5456b7e709af6edeb5e39a456dc484972b7681be5f96204df",
       "status": "retained_modified",
-      "derived_sha256": "6a5b0da8a9c1153343aa6da7e4768a44940f92d0f9befa474f90ae66f2719f47"
+      "derived_sha256": "3146c8306d9b2556d0518d63ea264b1bfb485dafc252594d072cf2ed403262af"
     },
     {
       "upstream_path": "src/luma_luma_source.rs",
@@ -29,14 +29,14 @@
     {
       "upstream_path": "src/binarizer.rs",
       "upstream_sha256": "6b6f9026b8a315dc5db1fa8ae79f47ac5a962bea8c184d0790fa9f03147fbb17",
-      "status": "retained_modified",
-      "derived_sha256": "17d9581ae0bd851d6cd83730619cf936d702612ef0be83823ebd6ca43dd1f1b5"
+      "status": "removed",
+      "derived_sha256": null
     },
     {
       "upstream_path": "src/rxing_result_point.rs",
       "upstream_sha256": "9e08562cbde49849b933772361a1ed1688f3ea7daa77deb6964612cb494ac31b",
       "status": "retained_modified",
-      "derived_sha256": "3fd3ba5566f202ecfd926ab36e7086bae8a1961e61fbed8046728aa83bcaa59b"
+      "derived_sha256": "5f49ef301f42e6b0b39e51b4272128b7f8a1cdb81d98d3b67eae9f1bf81b8e30"
     },
     {
       "upstream_path": "src/result_point.rs",
@@ -48,13 +48,13 @@
       "upstream_path": "src/common/bit_array.rs",
       "upstream_sha256": "09e2f349789476ad92b6154cbb2134f7e0590875d62fa6aa1867926e104aee95",
       "status": "retained_modified",
-      "derived_sha256": "1b40854ae1fb71e66e2eab9b5e20d719432bcb258cc76acb17c8773cbf4d6142"
+      "derived_sha256": "cf4c15c67b0d48d9f34867e5ea7832a5226068a5d625f3c0e749075c61a276b3"
     },
     {
       "upstream_path": "src/common/bit_matrix.rs",
       "upstream_sha256": "3ca88db6f266b69aa73d185c4b06244bc0ecd5b6d0fedee38fe79fcef04f0c3c",
       "status": "retained_modified",
-      "derived_sha256": "dbaf469dea94cae29eeb90fb2eb6a7b3203fb4f231a7c425408e070e7b4f6d8e"
+      "derived_sha256": "afd6acbfc35569881e27c046315e2c667446fb95af6ad79ce6720786867b284b"
     },
     {
       "upstream_path": "src/common/bit_source.rs",
@@ -84,13 +84,13 @@
       "upstream_path": "src/common/global_histogram_binarizer.rs",
       "upstream_sha256": "23be69b9aa1d392033e827926d79323d7738de2376a76bfb7309e36880507c8a",
       "status": "retained_modified",
-      "derived_sha256": "f3fc2b4a784d27d1fb0f1953cecdd2318413f3cd25be111d01b192456e9725a7"
+      "derived_sha256": "0083932f26ae5d08c6df901d9a7879f95c203adc0942e9bd2ec770ecd819788e"
     },
     {
       "upstream_path": "src/common/hybrid_binarizer.rs",
       "upstream_sha256": "e34ce687c40159cffed0838ab581718f7cca1ba53a6fd06e76f9d1063da843e8",
       "status": "retained_modified",
-      "derived_sha256": "5f071753648fdce94f2c1e654ee52a752b34ed226f6a0d2fbac9c219fbe791cc"
+      "derived_sha256": "f32e9a21ce3f1db46f92eef0111676c1e901826a0af8829007d43c09e5d3ee39"
     },
     {
       "upstream_path": "src/common/line_orientation.rs",
@@ -132,7 +132,7 @@
       "upstream_path": "src/common/cpp_essentials/concentric_finder.rs",
       "upstream_sha256": "ad21dd27fc5b45a9f23149b9fbd86d865a1bb6ab46530547ecc7f2e747c313b2",
       "status": "retained_modified",
-      "derived_sha256": "0b983e4a5bd435b0eb8a070f5db765cdcaa16f1294de7309d2db053c6e97c2e5"
+      "derived_sha256": "d525846db4fc271de25583dcb41738ef2583e8b4ccda352526b99f798c667e7a"
     },
     {
       "upstream_path": "src/common/cpp_essentials/decoder_result.rs",
@@ -150,19 +150,19 @@
       "upstream_path": "src/common/cpp_essentials/dm_regression_line.rs",
       "upstream_sha256": "b02b969a3ce8a84fcf5713844ace5ac86cccf8269128e8d65457b545f2c0a24c",
       "status": "retained_modified",
-      "derived_sha256": "535a821b8154925cd4aa438fd5697a83cd850c0e8e4c12164d3c58fd40913ff8"
+      "derived_sha256": "cf81dfbac0304f6375fb392f051ee1616867b3ccbbc12f377aae44f975047880"
     },
     {
       "upstream_path": "src/common/cpp_essentials/edge_tracer.rs",
       "upstream_sha256": "77dd92f43191f4afedf88a0bcaea3a83a5ddb5faebfb783378627d631ff69cf6",
       "status": "retained_modified",
-      "derived_sha256": "f036b5bc7997651b94ecc5314d3c1c7662974277eb6a8bc9869763f74c0bff59"
+      "derived_sha256": "94a90939e3b35c2f5af39944e767e760d1e24032f4b2be508e4054c2c2f09f53"
     },
     {
       "upstream_path": "src/common/cpp_essentials/fast_edge_to_edge_counter.rs",
       "upstream_sha256": "bf4d0e3401c85eedbeea39c121d9cc6d74699abffa43221fde742aec08642398",
       "status": "retained_modified",
-      "derived_sha256": "e311196f8edbe4170e35989e005fe9a8d2aaaef8e61f69168e4e23cf0ee26fe4"
+      "derived_sha256": "a2293128330c0cef0f7738a161ae961fb7c04cf1773d50c2b27633901a580a39"
     },
     {
       "upstream_path": "src/common/cpp_essentials/matrix.rs",
@@ -174,13 +174,13 @@
       "upstream_path": "src/common/cpp_essentials/pattern.rs",
       "upstream_sha256": "136f847ed4b0e03007e3c1fe528fbb42eda3a1964074981e4168c31cef1551fb",
       "status": "retained_modified",
-      "derived_sha256": "00c902307c46f47242f18a183db2e5fd6a483d7d2eefbe416717186e3d66e052"
+      "derived_sha256": "4c3b27e4898b33e083af6a1e08f39ceab2014759a56153f02049b07bd48948fc"
     },
     {
       "upstream_path": "src/common/cpp_essentials/regression_line.rs",
       "upstream_sha256": "c61fd1928c4c20d50717858edfb1810ea14bd1f1d20fb7002d3068283881175b",
       "status": "retained_modified",
-      "derived_sha256": "abacdfbd505b176b2256fa8b7a46d2d71303b6016c097bb8b8cf092960559b09"
+      "derived_sha256": "3f8fdaac73dd2e52915ba088455423b33490d1e1cec81888e09e0f5132030785"
     },
     {
       "upstream_path": "src/common/cpp_essentials/regression_line_trait.rs",
@@ -228,7 +228,7 @@
       "upstream_path": "src/common/cpp_essentials/base_extentions/qrcode_version.rs",
       "upstream_sha256": "3031f240671e0bb55b076556b80b85bfa01e5415b6f5db18875b3400f1e1e9d7",
       "status": "retained_modified",
-      "derived_sha256": "0e67932805378ca569b2a0dc5a4249bdc6772b8b44344fcb6f44fc1cd81af263"
+      "derived_sha256": "e01918a890fcd1e9727bdcffbab2bcd531d5af5aa8802da106a289f899ee8a6d"
     },
     {
       "upstream_path": "src/common/cpp_essentials/base_extentions/mod.rs",
@@ -240,13 +240,13 @@
       "upstream_path": "src/common/cpp_essentials/base_extentions/qr_formatinformation.rs",
       "upstream_sha256": "72df5cf9f005fde15c1360a85bb717e991971d0298f87b96dac5a04fd3cd83d3",
       "status": "retained_modified",
-      "derived_sha256": "9805e45ab5f486f22b3ace7d1797a837dd5bf0ef148bdc40be3fc5278d8912bb"
+      "derived_sha256": "a9c4f081d23102d73d4ac1b8cbcb4cebaa3a595741e81ecfd641e4d7fdb37df5"
     },
     {
       "upstream_path": "src/common/cpp_essentials/base_extentions/qr_ec_level.rs",
       "upstream_sha256": "ba0c50bfb9571b7462a64ee2e49816507dc7d6e40660c3b8bc32751e7fdf84e9",
       "status": "retained_modified",
-      "derived_sha256": "5305147a9c2964353d1fcd952a1f14065da98a7d14506e10315a465d6ab9ec3d"
+      "derived_sha256": "d5a0da672a3fd49eedd80c5397ce828397ea2b09fbc6b4f0b0ec822b557f9b67"
     },
     {
       "upstream_path": "src/common/reedsolomon/generic_gf.rs",
@@ -288,7 +288,7 @@
       "upstream_path": "src/qrcode/common/version.rs",
       "upstream_sha256": "df971ebac297ca3a36527fc6ad244ae71be998c927518b6542dad80fa4f80777",
       "status": "retained_modified",
-      "derived_sha256": "33aa211f4b0f535c60aa06ed066f172d417c200349f00797c19991361ea60785"
+      "derived_sha256": "7bf61789357e1f83f7c65ba28b6b3924b4895b4cff79f32d656475b44976bb53"
     },
     {
       "upstream_path": "src/qrcode/common/version_build_versions_arrays.rs",
@@ -300,31 +300,31 @@
       "upstream_path": "src/qrcode/cpp_port/decoder.rs",
       "upstream_sha256": "db852b6509f903f2f81a7d74fbeb656efa7cdf65bcdc51c0c743b035772c0c69",
       "status": "retained_modified",
-      "derived_sha256": "df6dca4581ddfa45ad6969af01cce4241b414e2f01a7c43f04de4e339870a9ee"
+      "derived_sha256": "cdea469ffb52630a24d0152bf9f651c6e691461534b15da2e64cedf9aeb97abc"
     },
     {
       "upstream_path": "src/qrcode/cpp_port/detector.rs",
       "upstream_sha256": "e1d5e7c494d5c0996bff88f7c49b7f7fa3d5073035ddf258f945eec7d7d8a16b",
       "status": "retained_modified",
-      "derived_sha256": "ae9a6af8d5e980da0a19d1fb79803334542317ebf45f632260d603bc763de214"
+      "derived_sha256": "6542bd50599d9b9887a1203ef0beefeecdc588f7d8db23e0a38cf74a1810b255"
     },
     {
       "upstream_path": "src/qrcode/cpp_port/data_mask.rs",
       "upstream_sha256": "2fac0a2d8fc2a962e9e826fbf1ff15df2575055c2f851366559be064037d21db",
       "status": "retained_modified",
-      "derived_sha256": "793d47b15f042748f0baac7094ec4f4451939cde192c0aed74dec03a36c13db0"
+      "derived_sha256": "d5541c6901553b3183a9ffc05ba33e8a7786949c16c96c58c402b352462550b8"
     },
     {
       "upstream_path": "src/qrcode/cpp_port/bitmatrix_parser.rs",
       "upstream_sha256": "22c0520876d959971a12577bdb0d809d223e09c221458e800d3f9f0e03a62610",
       "status": "retained_modified",
-      "derived_sha256": "2b96be65713b3dd499ee553d9b57f4e829784a7a2c116b14d5df8903194e4fed"
+      "derived_sha256": "c521c8732e9b246077fb17fe9fe5fbbb800d0b1b22d3f7b13a4bb947ee1c930e"
     },
     {
       "upstream_path": "src/qrcode/cpp_port/qr_type.rs",
       "upstream_sha256": "1468fe7aa58f989d34bf5e87a1dbbc26bb9c4fa2fccdd47e321f9aa8f34739e9",
       "status": "retained_modified",
-      "derived_sha256": "72944af574136ee7bd3cadbb4f3b785c114fcddc6925bb38f6cdeb4d7fd1f044"
+      "derived_sha256": "f4a1636f0edb7c935be88e1a403adf138de8466238e58468b05d38eaa7d19fbe"
     },
     {
       "upstream_path": "src/qrcode/decoder/data_block.rs",
@@ -342,7 +342,7 @@
   "generated_files": [
     {
       "path": "mod.rs",
-      "sha256": "91116aa8edcd3351eb9995c0a6bcbc9e8f7b94d76c90f18412031205a7e9cf13",
+      "sha256": "ec5d260060dbd8b5e5dcf3c86fcec1f721163f3715b130e352ff9b52c08e8cdb",
       "status": "project_glue"
     },
     {
@@ -372,7 +372,7 @@
     },
     {
       "path": "common/mod.rs",
-      "sha256": "a278202196dbf0eb812684d3cff02a56126b4571eb2b76aa0a9a4dc56eb1f89b",
+      "sha256": "05c4ea4f6c3435c98a5c72a5bd556731270f6ba18933b1ce203cf7991f696dc0",
       "status": "project_glue"
     },
     {
@@ -725,6 +725,12 @@
     }
   ],
   "additional_changes": [
+    "standard-library error formatting and f32 geometry, direct size table lookup and removal of unused bit range check",
+    "single owned matrix per scan, in-place polarity reversal and standard-library lazy version tables",
+    "byte-sized block thresholds and bounded low-contrast midpoint selection",
+    "borrow packed rows and enumerate pixel transitions for finder run lengths",
+    "rustfmt and Clippy adjustments from 6859c0c, including bit-array word iteration",
+    "direct binary luma packing with reuse of identical rows for frames at least 40 by 40",
     "monotone run-prefix offsets in bounded finder discovery",
     "decoded raw-buffer ownership transfer after metadata checks",
     "FNC1 in-place linear percent unescaping",

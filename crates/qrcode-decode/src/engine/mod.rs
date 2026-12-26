@@ -12,8 +12,6 @@ mod luminance_source;
 pub use luminance_source::LuminanceSource;
 mod luma_luma_source;
 pub use luma_luma_source::Luma8Source;
-mod binarizer;
-pub use binarizer::Binarizer;
 mod rxing_result_point;
 pub use rxing_result_point::*;
 
