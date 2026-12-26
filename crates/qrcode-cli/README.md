@@ -16,7 +16,7 @@ Examples:
 
 ```bash
 qrencodes "https://example.com"
-qrencodes -f png -o out.png --size 12 "Hello"
+qrencodes -f png --verify -o out.png --size 12 "Hello"
 printf 'piped input' | qrencodes -f unicode
 qrencodes --batch ./payloads.txt -f svg -o ./out
 qrencodes --batch ./payloads.csv --batch-format csv --batch-column 2 --parallel -f png -o ./out
@@ -37,6 +37,26 @@ printf 'first\nsecond\n' | qrencodes --batch - -f svg -o ./out
 The standalone binary and the facade's feature-gated binary call the same
 implementation through the facade's `cli` feature. Both entry points retain
 the same arguments, output and exit codes.
+
+On a single core, leave `--parallel` off and use a ZIP or directory for
+batches to avoid allocating a whole contact sheet. For 640×480 inputs,
+`qrencodes decode label.png --max-pixels 307200` bounds the pixel count.
+Allow additional memory for the codec, scanner and output.
+
+Single PNGs and individual batch labels use 8-bit grayscale when both
+colors are shades of gray. Color labels and grids use RGBA.
+
+Use `--verify` for PNG output to scan the encoded bytes in memory
+before writing. It requires one standalone symbol, zero candidate failures
+and exact matches for the input bytes, version and correction level. It
+honors `--invert` and applies the default scan limits. A failed check leaves
+stdout empty and preserves the existing file. Omit this flag for
+other output formats, `validate` and `decode`.
+
+Use `--gs1-digital-link` to check the fields of each Normal QR
+before generation. This offline check covers uncompressed HTTPS retail
+links with GTIN (01) and optional lot (10), serial (21) and expiry (17).
+It preserves the input URI and can be combined with `--verify`.
 
 `validate` and `decode` support Normal, Micro and Structured Append QR images.
 `validate` keeps its summary and lossy UTF-8 display. `decode` accepts multiple
@@ -63,15 +83,27 @@ validated before stdout or atomic file publication.
 Batch input ignores blank or whitespace-only payloads while preserving the exact
 contents of each non-empty payload. Use `--batch -` for a pipe. CSV input uses a 1-based
 `--batch-column`, JSON/JSONL input reads strings or a string field named by
-`--batch-key`. Directory output preserves file order; its parallel path collects
-the batch before writing. ZIP output consumes records incrementally, including
-JSON arrays, and its parallel path retains at most 64 input records and their
-rendered results at a time. ZIP central-directory metadata and the largest
-individual input record still contribute to memory use.
+`--batch-key`. Objects missing the selected key are skipped.
+
+Run `qrencodes --batch labels.txt --batch-check --verify -f png --parallel`
+to check individual labels without creating files. The JSON Lines report
+on stdout includes the one-based selected record number, intended name,
+source line (or JSON item), success and any label error. A failed check
+produces a nonzero exit status. Recoverable record errors do not prevent
+checking later labels. A malformed document can terminate the report.
+
+Parallel rendering uses ordered chunks of up to 64 records, reduced for
+large raster dimensions. Checked and parallel directory output, plus
+sequential JSON directory output, use a private temporary file for rendered
+bytes. Leave enough space on the temporary volume. A later write failure
+can leave previously published files intact. ZIP metadata, the largest
+input record and grid storage still contribute to memory use.
 
 Use `--batch-pack zip` to write one uncompressed archive, or `--batch-pack grid`
 with PNG output to draw compact QR symbols directly into one contact sheet.
-The direct grid canvas uses the 256 MiB rendering budget.
+The direct grid canvas uses the 256 MiB rendering budget. With `--verify`,
+the whole sheet must fit the 16,777,216-pixel scan budget. Each occupied
+cell is read back from the final PNG, even for repeated labels.
 
 Regular file outputs are replaced only after a temporary output has been
 successfully written and flushed. Existing permissions are preserved. Read-only

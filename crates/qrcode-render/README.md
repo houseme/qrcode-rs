@@ -11,11 +11,11 @@ that an allocator can satisfy a request under memory pressure.
 Unicode, ANSI, color, and template helpers used by
 [`qrcode-rs`](https://crates.io/crates/qrcode-rs).
 
-Most users should render through the facade crate:
+For encoding plus text output, disable the facade defaults.
 
 ```toml
 [dependencies]
-qrcode-rs = "2.0"
+qrcode-rs = { version = "2.3", default-features = false }
 ```
 
 Depend on `qrcode-render` directly when implementing a renderer backend,
@@ -25,6 +25,20 @@ encoder facade.
 ```toml
 [dependencies]
 qrcode-render = "2.0"
+```
+
+The crate re-exports `Color`, so an application with an existing grid
+can use only `qrcode-render`.
+
+```rust
+use qrcode_render::{Color, Renderer};
+
+fn main() -> Result<(), qrcode_render::RenderError> {
+    let modules = [Color::Dark, Color::Light, Color::Light, Color::Dark];
+    let text = Renderer::<char>::new(&modules, 2, 1).try_build()?;
+    println!("{text}");
+    Ok(())
+}
 ```
 
 ## Features

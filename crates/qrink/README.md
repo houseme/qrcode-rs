@@ -27,4 +27,38 @@ record. It fails if the input or correction level cannot fit. Generation
 with `-f json` reports symbol metadata and omits the original data and
 matrix. The separate `decode --format json` command includes decoded data.
 
+On a single core, leave `--parallel` off and use a ZIP or directory for
+batches to avoid allocating a whole contact sheet. For 640×480 inputs,
+`qrink decode label.png --max-pixels 307200` bounds the pixel count.
+Allow additional memory for the codec, scanner and output.
+
+Single PNGs and individual batch labels use 8-bit grayscale when both
+colors are shades of gray. Color labels and grids use RGBA.
+
+For a single PNG, `qrink --input payload.bin -f png --verify -o binary.png`
+scans the final PNG in memory before writing. Exactly one standalone
+symbol must match the input bytes, version and correction level. A failed
+check writes nothing to stdout and leaves an existing file intact. The
+check uses the default 16,777,216-pixel scan limit and honors `--invert`.
+It is opt-in and unavailable for `validate` and `decode`.
+
+To check retail fields before generation, use `--gs1-digital-link` for
+Normal QR. It checks an uncompressed HTTPS link containing GTIN
+(01) and optional lot (10), serial (21) and expiry (17) offline. Combine
+it with `--verify` to also check the generated PNG.
+
+```sh
+qrink --gs1-digital-link --verify -f png -o product.png 'https://example.com/01/09520123456788/10/A%2FB?17=271231'
+```
+
+Both checks work with `--batch`. Use `--batch-check` without an output
+path to print ordered JSON Lines results without writing any labels.
+The report includes the one-based record number and starting line or
+JSON item. The command exits nonzero on failure. Keep the same options
+for generation to verify each PNG or occupied grid cell before publication.
+
+```sh
+qrink --batch labels.txt --parallel --gs1-digital-link --verify -f png --batch-check
+```
+
 Run `qrink --help` and `qrink decode --help` for all options.

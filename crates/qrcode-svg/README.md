@@ -6,14 +6,16 @@ renderer integration, and small post-processing helpers such as ARIA labeling.
 
 ```toml
 [dependencies]
-qrcode-svg = "2.0"
+qrcode-render = "2.3"
+qrcode-svg = "2.3"
 ```
 
-Most applications can enable the backend through the facade crate:
+Use `qrcode_render::Renderer` with `qrcode_render::Color` for the input
+modules. For `QrCode::new` and just this backend, use the facade instead.
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.0", features = ["svg"] }
+qrcode-rs = { version = "2.3", default-features = false, features = ["svg"] }
 ```
 
 ## Features

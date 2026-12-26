@@ -6,14 +6,16 @@ CSS-grid style output for web or document embedding.
 
 ```toml
 [dependencies]
-qrcode-html = "2.0"
+qrcode-render = "2.3"
+qrcode-html = "2.3"
 ```
 
-Most applications can enable the backend through the facade crate:
+Use `qrcode_render::Renderer` with `qrcode_render::Color` for the input
+modules. For `QrCode::new` and just this backend, use the facade instead.
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.0", features = ["html"] }
+qrcode-rs = { version = "2.3", default-features = false, features = ["html"] }
 ```
 
 Select table or CSS Grid through the normal renderer builder:
@@ -21,8 +23,8 @@ Select table or CSS Grid through the normal renderer builder:
 ```rust
 use qrcode_rs::{QrCode, render::html::{Color, GridColor}};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let code = QrCode::new("https://example.com")?;
+fn main() -> Result<(), qrcode_rs::render::RenderError> {
+    let code = QrCode::new("https://example.com").expect("short URL");
     let table = code.render::<Color>().try_build()?;
     let grid = code.render::<GridColor>()
         .dark_color(GridColor("#123456"))

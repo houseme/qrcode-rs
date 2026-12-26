@@ -35,6 +35,10 @@ let png = encode_png(&source, RenderOptions::default().module_size(4, 4))?;
 # Ok::<(), qrcode_image::EncodeError>(())
 ```
 
+For grayscale output, `render_luma` uses one byte per pixel. Pass that
+image to `encode_to_format(&gray.into(), ImageFormat::Png)` to preserve
+the single channel. The convenience function `encode_png` uses RGBA8.
+
 `render_rgba`, `render_luma`, and `render_dynamic` provide the corresponding
 in-memory image forms. Dimension arithmetic is checked before allocating an
 image, so oversized module or quiet-zone settings return an error. Requests
@@ -43,7 +47,7 @@ that exceed the shared backend pixel-buffer budget also return
 helpers preserve this error through `EncodeError::Render`.
 `encode_jpeg` renders directly in RGB8 and avoids a temporary RGBA8 image and
 conversion; it uses the three-byte-per-pixel RGB buffer budget, so it may accept
-dimensions rejected by an RGBA8 rendering request. PNG retains the RGBA8 path.
+dimensions rejected by an RGBA8 rendering request.
 Module dimensions must be non-zero; invalid options return
 `ImageRenderError::InvalidModuleDimensions` instead of being silently
 clamped. Options can also be checked ahead of time with

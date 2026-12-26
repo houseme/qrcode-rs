@@ -2,6 +2,51 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add `parse::gs1::DigitalLink` and the opt-in `--gs1-digital-link` CLI
+  check for a subset of retail HTTPS links with GTIN, lot, serial and
+  expiry fields. Keep existing FNC1 element-string parsing unchanged.
+- Add `--verify` to scan generated PNGs before publication in `qrink`
+  and `qrencodes`. Require a single matching symbol per label, including
+  each occupied cell of a decoded grid. Check bytes, version and correction
+  level and retain existing outputs on validation failure.
+- Add `--batch-check` to run label checks without publishing files.
+  Stream ordered JSON Lines results with selected record numbers, intended
+  filenames and source lines or JSON item positions. Both generation and
+  check mode support `--gs1-digital-link` and `--verify` together.
+- Show how to label public and private QR codes in the accessibility
+  examples without putting private credentials in alternative text.
+
+### Changed
+
+- Reduce standalone `qrcode-decode` with `rxing` to `qrcode-core` and
+  Rust's standard library. Preserve backend error types and messages.
+- Implement `core::error::Error` for `RenderError` and `PluginError` even
+  when the corresponding crate's `std` feature is disabled.
+- Use 8-bit grayscale PNGs for CLI labels with two neutral colors. Single
+  files, directory entries and ZIP entries retain the same visible pixels
+  with a smaller raster. Color labels and grids keep RGBA output.
+- Enable `decode-rqrr` explicitly if you use `RqrrDecoder` with `cli`.
+  The commands only require the built-in scanner.
+- Reuse one binary matrix per scan and store local thresholds in bytes.
+  Recover blurred labels with a narrow brightness range on frames at
+  least 40 pixels wide and tall.
+- Continue batch checks after invalid UTF-8 in text and JSONL records.
+  Retain only the selected CSV field and stream reports directly to JSONL.
+- Check the full sheet dimensions before rendering a verified grid and
+  borrow contiguous grayscale cells when the sheet has one column.
+- Bound parallel label chunks and stage rendered directory entries in one
+  private temporary file before publication. Large directory batches now
+  need temporary disk space in exchange for lower memory use.
+- Speed up scanning of black-and-white images by packing binary pixels
+  directly and reusing identical rows. Gray images retain adaptive
+  thresholding and small images retain the global histogram path.
+- Read packed matrix rows directly when locating finder patterns. Count
+  runs from bit transitions without allocating a copy of each row.
+- Parse GS1 Digital Link lot and serial values into bounded inline storage,
+  including escaped values. Format the entire URI in a single write.
+
 ## [2.3.1] - 2026-12-26
 
 ### Fixed

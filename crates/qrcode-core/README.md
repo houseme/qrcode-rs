@@ -5,14 +5,37 @@
 mode optimization, Reed-Solomon, canvas, core type, module-view, and plugin
 contracts without pulling in renderer or image dependencies.
 
-Most applications should depend on `qrcode-rs`. Depend on `qrcode-core`
-directly when building a custom facade, renderer, plugin, or `no_std + alloc`
-integration.
+Choose this crate for low-level encoding. For `QrCode::new` and
+`code.colors()`, use `qrcode-rs` with `default-features = false`.
+Both configurations support `no_std + alloc`.
 
 ```toml
 [dependencies]
 qrcode-core = "2.0"
 ```
+
+To generate a Normal QR matrix directly, keep the same error correction
+level through bit selection, codeword construction and drawing.
+
+```rust
+use qrcode_core::{bits, canvas::Canvas, ec, EcLevel};
+
+fn main() -> Result<(), qrcode_core::QrError> {
+    let level = EcLevel::M;
+    let bits = bits::encode_auto(b"HELLO", level)?;
+    let version = bits.version();
+    let (data, ecc) = ec::construct_codewords(&bits.into_bytes(), version, level)?;
+    let mut canvas = Canvas::new(version, level);
+    canvas.draw_all_functional_patterns();
+    canvas.draw_data(&data, &ecc);
+    let modules = canvas.apply_best_mask().into_colors();
+    assert_eq!(modules.len(), 21 * 21);
+    Ok(())
+}
+```
+
+The returned grid excludes the quiet zone. Leave four clear modules per
+side when displaying this Normal QR.
 
 ## Features
 

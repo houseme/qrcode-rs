@@ -5,14 +5,16 @@
 
 ```toml
 [dependencies]
-qrcode-eps = "2.0"
+qrcode-render = "2.3"
+qrcode-eps = "2.3"
 ```
 
-Most applications can enable the backend through the facade crate:
+Use `qrcode_render::Renderer` with `qrcode_render::Color` for the input
+modules. For `QrCode::new` and just this backend, use the facade instead.
 
 ```toml
 [dependencies]
-qrcode-rs = { version = "2.0", features = ["eps"] }
+qrcode-rs = { version = "2.3", default-features = false, features = ["eps"] }
 ```
 
 ## Features

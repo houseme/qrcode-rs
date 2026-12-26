@@ -25,8 +25,8 @@ crates/
   qrcode-core/  # encoding core, traits, module views, plugin contracts
   qrcode-render/# shared render traits, text/unicode/ansi/image helpers
   qrcode-parse/ # WiFi/vCard/GS1 payload parsers
-  qrcode-decode/# decoder traits, grayscale views, rqrr adapter, SA parser
-  qrcode-*/     # individual backend crates: svg, eps, pic, html, pdf
+  qrcode-decode/# raw-frame scanner, optional rqrr adapter, SA parser
+  qrcode-*/     # individual backend crates: image, svg, eps, pic, html, pdf
 benches/        # criterion benchmarks (encoding, rendering)
 examples/       # runnable examples
 tests/          # integration tests
@@ -35,8 +35,11 @@ docs/           # roadmap & planning (local; see below)
 
 ## Feature flags
 
-The **library is zero-dependency by default** — the core encoder pulls in no
-external crates. Optional capabilities are feature-gated:
+The default facade includes image codecs. Disable its defaults to use only
+workspace crates. `qrcode-core` and `qrcode-parse` have no dependencies by
+default. The standalone `qrcode-decode` scanner needs only `qrcode-core`
+and Rust `std`. Check the graph for each package in isolation to avoid
+workspace feature unification.
 
 | Feature   | Enables                                  |
 |-----------|------------------------------------------|
@@ -47,13 +50,15 @@ external crates. Optional capabilities are feature-gated:
 | `html`    | HTML table / CSS Grid renderer           |
 | `pdf`     | vector PDF renderer (no external dep)    |
 | `async`   | Tokio-backed async rendering helpers     |
+| `decode-rxing` | Built-in scanner with image support. For raw frames use `qrcode-decode` with `rxing`. |
 | `decode-rqrr` | decoder adapter through `rqrr`        |
 | `compat-1x` | transitional 1.x facade compatibility  |
 | `cli`     | the `qrencodes` binary (`clap`-based)    |
 
-`default = ["std", "image", "svg", "pic", "eps", "html", "pdf"]`. When adding
-a new dependency, prefer a feature gate or a hand-written implementation to
-honor the zero-dependency principle.
+`default = ["std", "image", "svg", "pic", "eps", "html", "pdf"]`. Keep optional
+dependencies behind their corresponding features. Check the resolved graphs
+with `cargo tree -p qrcode-rs --no-default-features -e normal,build` and
+`cargo tree -p qrcode-decode --features rxing -e normal,build`.
 
 ## Quality bar
 
@@ -136,10 +141,12 @@ cargo bench --locked --bench decoding --features decode-rxing,decode-rqrr
 ```
 
 The encoding target includes forced modes at capacity, failed writes, GS1
-and mixed batches. The rendering target covers module scaling and ZIP
-output with many small entries. The decoding target checks the payload
-before timing scans of prepared grayscale frames. Pass a filter such as
-`-- mixed_batch` after the Cargo options to run a single group.
+and mixed batches. Filter with `-- digital_link` for retail URI parsing
+and formatting with and without percent escapes. The rendering target
+covers module scaling and ZIP output with many small entries. The decoding
+target checks the payload before timing scans of prepared grayscale frames.
+Filter with `-- png_readback` to include PNG decompression, grayscale
+conversion and scanning, excluding QR generation and file I/O.
 
 The short concurrent regression runs with ordinary tests. Use release mode
 for the opt-in load test. Both settings take positive integers and default
