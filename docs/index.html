@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>qrcode-rs — QR codes, built in Rust</title>
+  <meta name="description" content="Generate, render, and scan QR and Micro QR codes with qrcode-rs. Try the Rust encoder in your browser or get started with the library and qrink CLI.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://houseme.github.io/qrcode-rs/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://houseme.github.io/qrcode-rs/">
+  <meta property="og:title" content="qrcode-rs — QR codes, built in Rust">
+  <meta property="og:description" content="Generate, render, and scan QR and Micro QR codes. Try the Rust encoder in your browser.">
+  <meta property="og:image" content="https://houseme.github.io/qrcode-rs/asset/qr-stack.webp">
+  <link rel="icon" href="asset/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="asset/site.css">
+  <script defer src="asset/encoder.js"></script>
+  <script defer src="asset/site.js"></script>
+</head>
+<body id="top">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M3 12h18"/></symbol>
+      <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .8a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.25.79-.55v-2.14c-3.2.69-3.88-1.36-3.88-1.36-.52-1.32-1.28-1.67-1.28-1.67-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.98 10.98 0 0 1 5.76 0c2.19-1.49 3.15-1.18 3.15-1.18.63 1.59.24 2.76.12 3.05a4.45 4.45 0 0 1 1.18 3.1c0 4.42-2.69 5.39-5.25 5.68.42.36.78 1.05.78 2.13v3.14c0 .31.21.67.79.55A11.5 11.5 0 0 0 12 .8Z"/></symbol>
+      <symbol id="terminal" viewBox="0 0 24 24"><path d="m3 5 7 7-7 7m10 0h8"/></symbol>
+      <symbol id="code" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6m10-12 6 6-6 6m-3-15-4 18"/></symbol>
+      <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2.3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3m-4.5 5v1.5"/></symbol>
+      <symbol id="text" viewBox="0 0 24 24"><path d="M4 8V5h16v3m-8-3v14m-4 0h8"/></symbol>
+      <symbol id="wifi" viewBox="0 0 24 24"><path d="M2 8a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0m-11 4a6 6 0 0 1 8 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></symbol>
+      <symbol id="contact" viewBox="0 0 24 24"><rect x="2" y="4.5" width="20" height="15" rx="2"/><circle cx="8.5" cy="10" r="2"/><path d="M5 16a3.5 3 0 0 1 7 0m3-6h4m-4 4h3"/></symbol>
+      <symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 .9 6M4 4v6h6"/></symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="layers" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+      <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M2 12h20"/></symbol>
+      <symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3m4 4h3m-3 6h3M9 19v3m6-3v3M2 9h3m-3 6h3"/></symbol>
+      <symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4m-7 0h1m6-7v.2"/></symbol>
+      <symbol id="file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6m-12 5h8m-8 4h5"/></symbol>
+      <symbol id="badge" viewBox="0 0 24 24"><path d="m12 2 8.5 3v6q0 7-8.5 11Q3.5 18 3.5 11V5zM8 12l3 3 5-6"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#main" data-zh="跳至正文">Skip to content</a>
+  <header>
+    <div class="wrap header-inner">
+      <a href="#top" class="brand"><img src="asset/mark.svg" alt="" width="32" height="32">qrcode-rs</a>
+      <nav id="nav" aria-label="Main navigation" data-zh-label="主导航">
+        <a href="#playground" data-zh="在线体验">Playground</a>
+        <a href="#features" data-zh="功能">Features</a>
+        <a href="#quick-start" data-zh="快速上手">Quick start</a>
+        <a href="https://docs.rs/qrcode-rs/"><span data-zh="文档">Docs</span><svg class="icon external"><use href="#external"/></svg></a>
+      </nav>
+      <div class="actions">
+        <div class="language">
+          <button type="button" id="language" aria-expanded="false" aria-controls="languages">
+            <svg class="icon"><use href="#globe"/></svg><span data-zh="中文">English</span><svg class="icon chevron"><use href="#down"/></svg>
+          </button>
+          <div id="languages" hidden>
+            <button lang="en" aria-pressed="true">English<svg class="icon"><use href="#check"/></svg></button>
+            <button lang="zh-CN" aria-pressed="false">简体中文<svg class="icon"><use href="#check"/></svg></button>
+          </div>
+        </div>
+        <a class="github" href="https://github.com/houseme/qrcode-rs" aria-label="GitHub"><svg class="icon"><use href="#github"/></svg><span>GitHub</span></a>
+        <button type="button" id="menu" aria-expanded="false" aria-label="Menu" data-zh-label="菜单" aria-controls="nav"><svg class="icon" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="headline">
+      <div class="wrap hero-inner">
+        <div class="intro">
+          <a class="release" href="https://github.com/houseme/qrcode-rs/blob/main/CHANGELOG.md">
+            <span class="version">v2.4.0</span><span data-zh="更新日志">What's new</span><svg class="icon"><use href="#arrow"/></svg>
+          </a>
+          <h1 id="headline"><span data-zh="用 Rust">QR codes,</span><br><span data-zh="生成">built in </span><em data-zh="二维码。">Rust.</em></h1>
+          <p data-zh="使用模块化 Rust 库和命令行工具，生成、渲染和扫描标准二维码与 Micro QR 码。">Generate, render, and scan QR and Micro QR codes with a modular Rust library and CLI.</p>
+          <div class="hero-actions">
+            <a class="btn primary" href="#quick-start"><span data-zh="快速上手">Get started</span><svg class="icon"><use href="#arrow"/></svg></a>
+            <button class="btn command" data-copy aria-label="Copy cargo add qrcode-rs" data-zh-label="复制 cargo add qrcode-rs"><span aria-hidden="true">$</span><code>cargo add qrcode-rs</code><svg class="icon"><use href="#copy"/></svg></button>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <img width="1440" height="1440" src="asset/qr-stack.webp" fetchpriority="high" alt="">
+        </div>
+      </div>
+    </section>
+
+    <section id="playground" class="wrap block" aria-labelledby="play-title">
+      <div class="section-head">
+        <h2 id="play-title"><svg class="icon"><use href="#code"/></svg><span data-zh="在线体验">Playground</span></h2>
+        <span class="privacy"><svg class="icon"><use href="#lock"/></svg><span data-zh="所有数据仅在当前浏览器中处理">Runs locally in your browser</span></span>
+      </div>
+      <div class="studio">
+        <form id="options" autocomplete="off">
+          <div class="tabs">
+            <label><input type="radio" name="kind" value="text" checked><svg class="icon"><use href="#text"/></svg><span data-zh="文本或网址">Text / URL</span></label>
+            <label><input type="radio" name="kind" value="wifi"><svg class="icon"><use href="#wifi"/></svg>Wi-Fi</label>
+            <label><input type="radio" name="kind" value="vcard"><svg class="icon"><use href="#contact"/></svg><span data-zh="名片">vCard</span></label>
+            <button type="reset" class="icon-btn" aria-label="Reset playground" data-zh-label="重置设置"><svg class="icon"><use href="#reset"/></svg></button>
+          </div>
+          <div class="fields" id="text-fields">
+            <textarea name="content" rows="3" spellcheck="false" aria-label="Text or URL" data-zh-label="文本或网址" placeholder="Enter text or a URL" data-zh-placeholder="输入文本或网址">https://github.com/houseme/qrcode-rs</textarea>
+            <span class="count"></span>
+          </div>
+          <div class="fields" id="wifi-fields" hidden>
+            <label><span data-zh="网络名称">Network name</span><input name="ssid" maxlength="128" value="Guest WiFi" autocomplete="off"></label>
+            <div class="row">
+              <label><span data-zh="安全类型">Security</span><select name="auth"><option value="WPA">WPA / WPA2 / WPA3</option><option value="WEP">WEP</option><option value="nopass" data-zh="无密码">Open</option></select></label>
+              <label><span data-zh="密码">Password</span><input type="password" name="password" autocomplete="new-password" maxlength="256"></label>
+            </div>
+          </div>
+          <div class="fields" id="vcard-fields" hidden>
+            <label><span data-zh="姓名">Full name</span><input name="fullName" maxlength="512" value="Ada Lovelace"></label>
+            <div class="row">
+              <label><span data-zh="电话">Phone</span><input type="tel" name="phone" maxlength="128" value="+15551234"></label>
+              <label><span data-zh="电子邮箱">Email</span><input type="email" name="email" maxlength="512" value="ada@example.org"></label>
+            </div>
+          </div>
+          <div class="row controls">
+            <label><span data-zh="二维码类型">Symbol type</span>
+              <select name="symbol"><option value="normal" data-zh="标准二维码">QR Code</option><option value="micro">Micro QR</option></select>
+            </label>
+            <fieldset>
+              <legend data-zh="纠错级别">Error correction</legend>
+              <div class="segmented">
+                <label><input type="radio" name="level" value="L">L</label>
+                <label><input type="radio" name="level" value="M" checked>M</label>
+                <label><input type="radio" name="level" value="Q">Q</label>
+                <label><input type="radio" name="level" value="H">H</label>
+              </div>
+            </fieldset>
+          </div>
+          <fieldset class="colors">
+            <legend data-zh="前景色">Foreground color</legend>
+            <div>
+              <input type="radio" name="ink" style="--ink:#17181b" value="#17181b" aria-label="Black" data-zh-label="黑色" checked>
+              <input type="radio" name="ink" style="--ink:#2144a4" value="#2144a4" aria-label="Blue" data-zh-label="蓝色">
+              <input type="radio" name="ink" style="--ink:#086552" value="#086552" aria-label="Green" data-zh-label="绿色">
+              <input type="radio" name="ink" style="--ink:#6838a0" value="#6838a0" aria-label="Purple" data-zh-label="紫色">
+              <input type="radio" name="ink" style="--ink:#b6390b" value="#b6390b" aria-label="Rust" data-zh-label="铁锈色">
+            </div>
+          </fieldset>
+        </form>
+        <div class="result">
+          <div class="preview">
+            <img id="qr" hidden width="220" height="220" alt="QR code preview" data-zh-alt="二维码预览">
+            <p id="message" role="status"><span data-zh="正在加载编码器…">Loading encoder…</span></p>
+            <noscript>Enable JavaScript to generate QR codes. 请启用 JavaScript 生成二维码。</noscript>
+          </div>
+          <div class="downloads">
+            <button class="btn dark" id="png" disabled><svg class="icon"><use href="#download"/></svg><span data-zh="下载 PNG">Download PNG</span></button>
+            <button class="btn" id="svg" disabled><svg class="icon"><use href="#download"/></svg>SVG</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap block" id="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <h2 id="features-title"><svg class="icon"><use href="#layers"/></svg><span data-zh="核心功能">Features</span></h2>
+        <a class="more" href="https://github.com/houseme/qrcode-rs#feature-flags"><span data-zh="查看功能开关">Feature flags</span><svg class="icon external"><use href="#external"/></svg></a>
+      </div>
+      <div class="features">
+        <a href="https://github.com/houseme/qrcode-rs#common-encoding-helpers">
+          <svg class="icon"><use href="#grid"/></svg>
+          <h3 data-zh="标准二维码与 Micro QR">QR &amp; Micro QR</h3>
+          <p data-zh="自动选择能容纳内容的最小版本，或为标签指定版本与纠错级别。">Let the encoder choose the smallest version that fits, or set the version and error correction level yourself.</p>
+        </a>
+        <a href="https://docs.rs/qrcode-rs/latest/qrcode_rs/render/">
+          <svg class="icon"><use href="#file"/></svg>
+          <h3 data-zh="多格式渲染">Flexible rendering</h3>
+          <p data-zh="同一份矩阵可输出为 PNG、SVG、PDF、HTML、EPS、PIC 或终端文本。">Render one matrix as a PNG, SVG, PDF, HTML, EPS, PIC, or text for the terminal.</p>
+        </a>
+        <a href="https://github.com/houseme/qrcode-rs#normal-micro-and-structured-append-image-scanning">
+          <svg class="icon"><use href="#scan"/></svg>
+          <h3 data-zh="本地扫描">Local scanning</h3>
+          <p data-zh="启用可选的 Rust 扫描器，读取灰度图像中的标准码、微型码和结构化链接分片。">Enable the Rust scanner to read QR and Micro QR symbols from grayscale images and recover Structured Append fragments.</p>
+        </a>
+        <a href="https://github.com/houseme/qrcode-rs#check-a-label-batch">
+          <svg class="icon"><use href="#layers"/></svg>
+          <h3 data-zh="批量生成">Batch output</h3>
+          <p data-zh="从文本、CSV、JSON 或 JSONL 读取数据，生成多张标签，打包成 ZIP 或合并为 PNG 网格。">Turn lines, CSV, JSON, or JSONL into individual labels, a ZIP archive, or a printable PNG grid.</p>
+        </a>
+        <a href="https://github.com/houseme/qrcode-rs#check-a-png-before-writing-it">
+          <svg class="icon"><use href="#badge"/></svg>
+          <h3 data-zh="标签校验">Label verification</h3>
+          <p data-zh="离线检查支持的 GS1 Digital Link 字段，并在写入 PNG 前回读二维码，核对数据、版本和纠错级别。">Check supported GS1 Digital Link fields offline. Scan the final PNG before writing it to verify the payload, version, and correction level.</p>
+        </a>
+        <a href="https://github.com/houseme/qrcode-rs#workspace-crates">
+          <svg class="icon"><use href="#chip"/></svg>
+          <h3 data-zh="支持 no_std">no_std support</h3>
+          <p data-zh="关闭默认功能即可在 no_std + alloc 环境中编码。需要矢量输出时，可单独启用 SVG 渲染器。">Disable default features to encode with no_std + alloc. Add just the SVG renderer when you need vector output.</p>
+        </a>
+      </div>
+    </section>
+
+    <section class="wrap block" id="quick-start" aria-labelledby="start-title">
+      <div class="section-head">
+        <h2 id="start-title"><svg class="icon"><use href="#terminal"/></svg><span data-zh="快速上手">Quick start</span></h2>
+        <a class="more" href="https://github.com/houseme/qrcode-rs/tree/main/examples"><span data-zh="更多示例">More examples</span><svg class="icon external"><use href="#external"/></svg></a>
+      </div>
+      <div class="start">
+        <div>
+          <div class="segmented modes">
+            <label><input type="radio" name="mode" value="rust" checked><span data-zh="Rust 库">Rust library</span></label>
+            <label><input type="radio" name="mode" value="cli">CLI</label>
+          </div>
+          <div id="rust-instructions">
+            <h3 data-zh="在 Rust 中生成 PNG">Create a PNG in Rust</h3>
+            <p><span data-zh="在 Cargo 项目中添加 qrcode-rs，然后将示例保存为 src/main.rs。运行 ">Add qrcode-rs to your Cargo project. Save the example as src/main.rs and run </span><code>cargo run</code><span data-zh=" 即可在当前目录生成 link.png。"> to create link.png in the current directory.</span></p>
+            <button class="btn command" data-copy aria-label="Copy cargo add qrcode-rs" data-zh-label="复制 cargo add qrcode-rs"><span aria-hidden="true">$</span><code>cargo add qrcode-rs</code><svg class="icon"><use href="#copy"/></svg></button>
+          </div>
+          <div id="cli-instructions" hidden>
+            <h3 data-zh="用 qrink 生成并校验">Generate and verify with qrink</h3>
+            <p data-zh="用 Cargo 安装 qrink。示例会在写入 PNG 前扫描图像，再从保存的文件读取并比对网址。">Install qrink with Cargo. The first command scans the PNG before writing it. The second checks the saved file against the original URL.</p>
+            <button class="btn command" data-copy aria-label="Copy cargo install qrink --locked" data-zh-label="复制 cargo install qrink --locked"><span aria-hidden="true">$</span><code>cargo install qrink --locked</code><svg class="icon"><use href="#copy"/></svg></button>
+          </div>
+        </div>
+        <div class="editor">
+          <div>
+            <span id="filename">src/main.rs</span>
+            <button data-copy><svg class="icon"><use href="#copy"/></svg><span data-zh="复制代码">Copy code</span></button>
+          </div>
+          <pre id="rust-code"><code><b>use</b> qrcode_rs::QrCode;
+<b>use</b> qrcode_rs::render::image::Luma;
+
+<b>fn</b> <i>main</i>() {
+    <b>let</b> url = <span>"https://example.com"</span>;
+    <b>let</b> qr = QrCode::new(url).unwrap();
+    <b>let</b> image = qr
+        .render::&lt;Luma&lt;u8&gt;&gt;()
+        .min_dimensions(<i>256</i>, <i>256</i>)
+        .build();
+    image.save(<span>"link.png"</span>).unwrap();
+}</code></pre>
+          <pre id="cli-code" hidden><code><b>qrink</b> <span>'https://example.com'</span> \
+  -f png --verify -o link.png
+
+<b>qrink</b> validate link.png \
+  --expect <span>'https://example.com'</span></code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="asset/mark.svg" alt="" width="26" height="26">qrcode-rs</a>
+      <a href="https://github.com/houseme/qrcode-rs#license" data-zh="许可协议">License</a>
+      <a href="https://crates.io/crates/qrcode-rs">crates.io</a>
+      <a href="https://docs.rs/qrcode-rs/">docs.rs</a>
+      <a href="https://github.com/houseme/qrcode-rs">GitHub</a>
+    </div>
+  </footer>
+  <div id="toast" role="status"></div>
+</body>
+</html>
